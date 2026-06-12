@@ -1,0 +1,1 @@
+{"version":3,"file":"posthog-consent-bridge.d.ts","sourceRoot":"","sources":["../src/posthog-consent-bridge.tsx"],"names":[],"mappings":"AAQA,MAAM,MAAM,yBAAyB,GAAG;IACtC,KAAK,CAAC,EAAE,MAAM,CAAC;IACf,IAAI,CAAC,EAAE,MAAM,CAAC;IACd,eAAe,CAAC,EAAE,OAAO,CAAC;CAC3B,CAAC;AAEF,wBAAgB,oBAAoB,CAAC,EAAE,KAAK,EAAE,IAAgC,EAAE,eAAsB,EAAE,EAAE,yBAAyB,QAwDlI"}
