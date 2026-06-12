@@ -17,5 +17,5 @@ export {
   type NovaStoredConsent
 } from "./consent";
 export { ConsentAndAnalytics, type ConsentAndAnalyticsProps } from "./consent-and-analytics";
-export { NovaConsentBanner, type NovaConsentBannerProps, type NovaConsentClassNames } from "./nova-consent-banner";
+export { NovaConsentBanner, type NovaConsentBannerProps, type NovaConsentClassNames, type NovaConsentPolicyLink } from "./nova-consent-banner";
 export { PostHogConsentBridge, type PostHogConsentBridgeProps } from "./posthog-consent-bridge";

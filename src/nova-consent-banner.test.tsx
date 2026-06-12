@@ -34,7 +34,7 @@ afterEach(() => {
 });
 
 describe("NovaConsentBanner", () => {
-  it("defaults non-essential categories to denied and emits ready", async () => {
+  it("shows the settings-first banner with non-essential categories denied and emits ready", async () => {
     const ready = vi.fn();
     window.addEventListener(NOVA_CONSENT_READY_EVENT, ready);
 
@@ -50,16 +50,29 @@ describe("NovaConsentBanner", () => {
       preferences: false
     });
     expect(ready).toHaveBeenCalledTimes(1);
-    expect(container.textContent).toContain("Privacy preferences");
-    expect(container.textContent).toContain("operate Example");
+    expect(container.textContent).toContain("Accept All Cookies");
+    expect(container.textContent).toContain("Cookie Settings");
+    expect(container.textContent).toContain("Cookie policy");
+    expect(container.textContent).not.toContain("Reject All");
   });
 
-  it("stores reject-all preferences and emits changed", async () => {
+  it("opens settings without storing consent", async () => {
+    await renderBanner();
+    clickButton("Cookie Settings");
+
+    expect(window.localStorage.getItem(NOVA_CONSENT_STORAGE_KEY)).toBeNull();
+    expect(container.textContent).toContain("Privacy Preference Centre");
+    expect(container.textContent).toContain("Reject All");
+    expect(container.textContent).toContain("Confirm My Choices");
+  });
+
+  it("stores reject-all preferences from settings and emits changed", async () => {
     const changed = vi.fn();
     window.addEventListener(NOVA_CONSENT_CHANGED_EVENT, changed);
 
     await renderBanner();
-    clickButton("Reject all");
+    clickButton("Cookie Settings");
+    clickButton("Reject All");
 
     const stored = JSON.parse(window.localStorage.getItem(NOVA_CONSENT_STORAGE_KEY) ?? "{}");
     expect(stored.categories.analytics).toBe(false);
@@ -71,7 +84,7 @@ describe("NovaConsentBanner", () => {
 
   it("stores accept-all preferences", async () => {
     await renderBanner();
-    clickButton("Accept all");
+    clickButton("Accept All Cookies");
 
     const stored = JSON.parse(window.localStorage.getItem(NOVA_CONSENT_STORAGE_KEY) ?? "{}");
     expect(stored.categories).toEqual({
@@ -85,17 +98,43 @@ describe("NovaConsentBanner", () => {
 
   it("reopens preferences from the global event and saves partial choices", async () => {
     await renderBanner();
-    clickButton("Reject all");
+    clickButton("Accept All Cookies");
 
     act(() => {
       window.dispatchEvent(new CustomEvent(NOVA_CONSENT_OPEN_PREFERENCES_EVENT));
     });
 
+    expect(container.textContent).toContain("Privacy Preference Centre");
+
     const analytics = checkbox("Analytics");
     act(() => {
       analytics.click();
     });
-    clickButton("Save");
+    const marketing = checkbox("Marketing");
+    act(() => {
+      marketing.click();
+    });
+    const preferences = checkbox("Preferences");
+    act(() => {
+      preferences.click();
+    });
+    clickButton("Confirm My Choices");
+
+    const stored = JSON.parse(window.localStorage.getItem(NOVA_CONSENT_STORAGE_KEY) ?? "{}");
+    expect(stored.categories.analytics).toBe(false);
+    expect(stored.categories.marketing).toBe(false);
+    expect(stored.categories.preferences).toBe(false);
+  });
+
+  it("stores partial choices from settings", async () => {
+    await renderBanner();
+    clickButton("Cookie Settings");
+
+    const analytics = checkbox("Analytics");
+    act(() => {
+      analytics.click();
+    });
+    clickButton("Confirm My Choices");
 
     const stored = JSON.parse(window.localStorage.getItem(NOVA_CONSENT_STORAGE_KEY) ?? "{}");
     expect(stored.categories.analytics).toBe(true);
