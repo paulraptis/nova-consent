@@ -1,6 +1,6 @@
 "use client";
 import { useEffect } from "react";
-import { createNovaConsentForRegion, NOVA_CONSENT_CHANGED_EVENT, NOVA_CONSENT_READY_EVENT } from "./consent";
+import { createNovaConsentForRegion, getDefaultNovaConsentRegionPolicy, NOVA_CONSENT_CHANGED_EVENT, NOVA_CONSENT_READY_EVENT } from "./consent";
 const defaultGoogleConsentModeOptions = {
     adsDataRedaction: true,
     urlPassthrough: false,
@@ -36,8 +36,9 @@ export function createGoogleConsentModePayload(consent, command = "update", opti
     }
     return payload;
 }
-export function createGoogleConsentModeDefault(countryCode, options) {
-    return createGoogleConsentModePayload(createNovaConsentForRegion(countryCode), "default", options);
+export function createGoogleConsentModeDefault(countryCode, options = {}) {
+    const { regionPolicy = getDefaultNovaConsentRegionPolicy("nova"), ...consentModeOptions } = options;
+    return createGoogleConsentModePayload(createNovaConsentForRegion(countryCode, { regionPolicy }), "default", consentModeOptions);
 }
 export function createGoogleConsentModeDefaultScript(countryCode, options) {
     const payload = JSON.stringify(createGoogleConsentModeDefault(countryCode, options));

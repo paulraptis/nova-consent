@@ -1,4 +1,4 @@
-import { type NovaConsentCategories, type NovaStoredConsent } from "./consent";
+import { type NovaConsentCategories, type NovaConsentRegionPolicy, type NovaStoredConsent } from "./consent";
 export type GoogleConsentModeStorageState = "granted" | "denied";
 export type GoogleConsentModeState = {
     ad_storage: GoogleConsentModeStorageState;
@@ -14,6 +14,9 @@ export type GoogleConsentModeOptions = {
     urlPassthrough?: boolean;
     waitForUpdate?: number;
 };
+export type GoogleConsentModeDefaultOptions = GoogleConsentModeOptions & {
+    regionPolicy?: NovaConsentRegionPolicy;
+};
 export type GoogleConsentModePayload = GoogleConsentModeState & {
     ads_data_redaction: boolean;
     url_passthrough: boolean;
@@ -28,8 +31,8 @@ declare global {
 }
 export declare function mapNovaConsentToGoogleConsentMode(consent: NovaStoredConsent | NovaConsentCategories): GoogleConsentModeState;
 export declare function createGoogleConsentModePayload(consent: NovaStoredConsent | NovaConsentCategories, command?: GoogleConsentModeCommand, options?: GoogleConsentModeOptions): GoogleConsentModePayload;
-export declare function createGoogleConsentModeDefault(countryCode?: string | null, options?: GoogleConsentModeOptions): GoogleConsentModePayload;
-export declare function createGoogleConsentModeDefaultScript(countryCode?: string | null, options?: GoogleConsentModeOptions): string;
+export declare function createGoogleConsentModeDefault(countryCode?: string | null, options?: GoogleConsentModeDefaultOptions): GoogleConsentModePayload;
+export declare function createGoogleConsentModeDefaultScript(countryCode?: string | null, options?: GoogleConsentModeDefaultOptions): string;
 export declare function applyGoogleConsentMode(consent: NovaStoredConsent | NovaConsentCategories, command?: GoogleConsentModeCommand, options?: GoogleConsentModeOptions): GoogleConsentModePayload;
 export type GoogleConsentModeBridgeProps = {
     enabled?: boolean;

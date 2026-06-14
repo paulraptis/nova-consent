@@ -5,7 +5,9 @@ export {
   createNovaConsent,
   createNovaConsentForRegion,
   defaultNovaConsentCategories,
+  getDefaultNovaConsentRegionPolicy,
   grantedNovaConsentCategories,
+  isNovaConsentRegulatedCountryCode,
   marketingConsentGranted,
   normalizeNovaConsentCountryCode,
   novaConsentCategoryGranted,
@@ -16,16 +18,23 @@ export {
   openNovaConsentPreferences,
   publishNovaConsent,
   readStoredNovaConsent,
+  resolveNovaGoogleSignalRegion,
   resolveNovaConsentRegion,
   preferencesConsentGranted,
   writeStoredNovaConsent,
   type NovaConsentBasis,
   type NovaConsentCategories,
   type NovaConsentCategoryName,
+  type NovaConsentCmpMode,
   type NovaConsentEventName,
+  type NovaConsentRegionOptions,
   type NovaConsentOptionalCategoryName,
   type NovaConsentRegion,
   type NovaConsentRegionClassification,
+  type NovaConsentRegionPolicy,
+  type NovaGoogleConsentContext,
+  type NovaGoogleSignalRegion,
+  type NovaGoogleSignalRequirement,
   type NovaStoredConsent
 } from "./consent";
 export { ConsentAndAnalytics, type ConsentAndAnalyticsProps } from "./consent-and-analytics";
@@ -38,11 +47,27 @@ export {
   mapNovaConsentToGoogleConsentMode,
   type GoogleConsentModeBridgeProps,
   type GoogleConsentModeCommand,
+  type GoogleConsentModeDefaultOptions,
   type GoogleConsentModeOptions,
   type GoogleConsentModePayload,
   type GoogleConsentModeState,
   type GoogleConsentModeStorageState
 } from "./google-consent-mode";
+export {
+  createNovaAdTechDisclosure,
+  createNovaPolicyLinksFromManifest,
+  manifestUsesGoogleAdProducts,
+  manifestUsesGooglePublisherAds,
+  validateNovaCookiesManifest,
+  type NovaAdTechProvider,
+  type NovaCertifiedCmpConfig,
+  type NovaCertifiedCmpProvider,
+  type NovaConsentCopyApproval,
+  type NovaConsentLegalApproval,
+  type NovaConsentQaStatus,
+  type NovaCookiesManifest,
+  type NovaGoogleProduct
+} from "./manifest";
 export {
   NovaConsentBanner,
   type NovaConsentBannerProps,
@@ -59,3 +84,19 @@ export {
   type NovaConsentGateProps,
   type NovaConsentScriptProps
 } from "./vendor-gate";
+export {
+  createNovaTcfConsentStatus,
+  createNovaTcfUnavailableStatus,
+  NOVA_TCF_STATUS_EVENT,
+  NOVA_TCF_STORAGE_KEY,
+  NovaTcfBridge,
+  publishNovaTcfConsentStatus,
+  queryNovaTcfConsentStatus,
+  type NovaTcfApi,
+  type NovaTcfApiCallback,
+  type NovaTcfApiData,
+  type NovaTcfBridgeProps,
+  type NovaTcfCmpMode,
+  type NovaTcfConsentStatus,
+  type NovaTcfRuntimeStatus
+} from "./tcf-bridge";

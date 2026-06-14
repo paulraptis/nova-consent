@@ -5,6 +5,7 @@ import {
   createNovaConsent,
   createNovaConsentForRegion,
   defaultNovaConsentCategories,
+  getDefaultNovaConsentRegionPolicy,
   grantedNovaConsentCategories,
   NOVA_CONSENT_OPEN_PREFERENCES_EVENT,
   NOVA_CONSENT_READY_EVENT,
@@ -14,7 +15,9 @@ import {
   resolveNovaConsentRegion,
   type NovaConsentCategories,
   type NovaConsentCategoryName,
+  type NovaConsentCmpMode,
   type NovaConsentRegion,
+  type NovaConsentRegionPolicy,
   type NovaStoredConsent,
   writeStoredNovaConsent
 } from "./consent";
@@ -65,7 +68,9 @@ export type NovaCookieDeclaration = {
 
 export type NovaConsentBannerProps = {
   brandName?: string;
+  cmpMode?: NovaConsentCmpMode;
   countryCode?: string | null;
+  regionPolicy?: NovaConsentRegionPolicy;
   privacyCopy?: string;
   bannerCopy?: string;
   preferencesCopy?: string;
@@ -82,6 +87,7 @@ export type NovaConsentBannerProps = {
   acceptAllLabel?: string;
   rejectAllLabel?: string;
   saveLabel?: string;
+  suppressInitialBanner?: boolean;
   classNames?: NovaConsentClassNames;
 };
 
@@ -90,7 +96,9 @@ type SettingsTab = "consent" | "details" | "about";
 
 export function NovaConsentBanner({
   brandName = "Nova",
+  cmpMode = "nova",
   countryCode,
+  regionPolicy,
   privacyCopy,
   bannerCopy,
   preferencesCopy,
@@ -107,13 +115,15 @@ export function NovaConsentBanner({
   acceptAllLabel = "Allow all",
   rejectAllLabel = "Deny",
   saveLabel = "Allow selection",
+  suppressInitialBanner = false,
   classNames = {}
 }: NovaConsentBannerProps) {
+  const resolvedRegionPolicy = regionPolicy ?? getDefaultNovaConsentRegionPolicy(cmpMode);
   const [consent, setConsent] = useState<NovaStoredConsent | null>(null);
   const [draft, setDraft] = useState<NovaConsentCategories>(grantedNovaConsentCategories);
   const [openView, setOpenView] = useState<OpenView>(null);
   const [activeTab, setActiveTab] = useState<SettingsTab>("details");
-  const [region, setRegion] = useState<NovaConsentRegion>(() => resolveNovaConsentRegion(countryCode));
+  const [region, setRegion] = useState<NovaConsentRegion>(() => resolveNovaConsentRegion(countryCode, { regionPolicy: resolvedRegionPolicy }));
   const declarationCounts = useMemo(() => countDeclarations(cookieDeclarations), [cookieDeclarations]);
 
   useEffect(() => {
@@ -127,7 +137,7 @@ export function NovaConsentBanner({
         setRegion(stored.region);
       });
     } else {
-      const initial = createNovaConsentForRegion(countryCode);
+      const initial = createNovaConsentForRegion(countryCode, { regionPolicy: resolvedRegionPolicy });
       publishNovaConsent(initial, NOVA_CONSENT_READY_EVENT);
       queueMicrotask(() => {
         setRegion(initial.region);
@@ -137,6 +147,10 @@ export function NovaConsentBanner({
           } catch {
             // Runtime consent still applies for this page view if storage is unavailable.
           }
+          setConsent(initial);
+          setDraft(initial.categories);
+          setOpenView(null);
+        } else if (suppressInitialBanner) {
           setConsent(initial);
           setDraft(initial.categories);
           setOpenView(null);
@@ -156,7 +170,7 @@ export function NovaConsentBanner({
 
     window.addEventListener(NOVA_CONSENT_OPEN_PREFERENCES_EVENT, openPreferences);
     return () => window.removeEventListener(NOVA_CONSENT_OPEN_PREFERENCES_EVENT, openPreferences);
-  }, [countryCode, storageKey]);
+  }, [countryCode, resolvedRegionPolicy, storageKey, suppressInitialBanner]);
 
   function save(categories: NovaConsentCategories) {
     const next = createNovaConsent(categories, {

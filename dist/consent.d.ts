@@ -8,9 +8,21 @@ export type NovaConsentCategoryName = keyof NovaConsentCategories;
 export type NovaConsentOptionalCategoryName = Exclude<NovaConsentCategoryName, "necessary">;
 export type NovaConsentRegionClassification = "regulated" | "non_regulated" | "unknown";
 export type NovaConsentBasis = "user_choice" | "regional_default" | "default_deny";
+export type NovaConsentCmpMode = "nova" | "google_publisher_tcf" | "external_certified_tcf";
+export type NovaConsentRegionPolicy = "eea_only" | "eea_uk_ch";
+export type NovaGoogleConsentContext = "advertiser_tags" | "publisher_ads";
+export type NovaGoogleSignalRequirement = "required" | "not_expected" | "certified_tcf_required" | "unknown_strict";
 export type NovaConsentRegion = {
     countryCode?: string;
     classification: NovaConsentRegionClassification;
+};
+export type NovaConsentRegionOptions = {
+    regionPolicy?: NovaConsentRegionPolicy;
+};
+export type NovaGoogleSignalRegion = {
+    countryCode?: string;
+    context: NovaGoogleConsentContext;
+    requirement: NovaGoogleSignalRequirement;
 };
 export type NovaStoredConsent = {
     version: 1;
@@ -32,13 +44,17 @@ export declare const NOVA_CONSENT_STORAGE_KEY = "nova:consent:v1";
 export declare const defaultNovaConsentCategories: NovaConsentCategories;
 export declare const grantedNovaConsentCategories: NovaConsentCategories;
 export declare function normalizeNovaConsentCountryCode(countryCode?: string | null): string | undefined;
-export declare function resolveNovaConsentRegion(countryCode?: string | null): NovaConsentRegion;
+export declare function getDefaultNovaConsentRegionPolicy(cmpMode?: NovaConsentCmpMode): NovaConsentRegionPolicy;
+export declare function isNovaConsentRegulatedCountryCode(countryCode: string, regionPolicy?: NovaConsentRegionPolicy): boolean;
+export declare function resolveNovaConsentRegion(countryCode?: string | null, options?: NovaConsentRegionOptions): NovaConsentRegion;
+export declare function resolveNovaGoogleSignalRegion(countryCode?: string | null, context?: NovaGoogleConsentContext): NovaGoogleSignalRegion;
 export declare function createNovaConsent(categories: NovaConsentCategories, options?: {
     basis?: NovaConsentBasis;
     countryCode?: string | null;
     region?: NovaConsentRegion;
+    regionPolicy?: NovaConsentRegionPolicy;
 }): NovaStoredConsent;
-export declare function createNovaConsentForRegion(countryCode?: string | null): NovaStoredConsent;
+export declare function createNovaConsentForRegion(countryCode?: string | null, options?: NovaConsentRegionOptions): NovaStoredConsent;
 export declare function readStoredNovaConsent(storageKey?: string): NovaStoredConsent | null;
 export declare function writeStoredNovaConsent(consent: NovaStoredConsent, storageKey?: string): void;
 export declare function publishNovaConsent(consent: NovaStoredConsent, eventName: "NovaConsentReady" | "NovaConsentChanged"): void;

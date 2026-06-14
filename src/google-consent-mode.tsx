@@ -3,9 +3,11 @@
 import { useEffect } from "react";
 import {
   createNovaConsentForRegion,
+  getDefaultNovaConsentRegionPolicy,
   NOVA_CONSENT_CHANGED_EVENT,
   NOVA_CONSENT_READY_EVENT,
   type NovaConsentCategories,
+  type NovaConsentRegionPolicy,
   type NovaStoredConsent
 } from "./consent";
 
@@ -25,6 +27,10 @@ export type GoogleConsentModeOptions = {
   adsDataRedaction?: boolean;
   urlPassthrough?: boolean;
   waitForUpdate?: number;
+};
+
+export type GoogleConsentModeDefaultOptions = GoogleConsentModeOptions & {
+  regionPolicy?: NovaConsentRegionPolicy;
 };
 
 export type GoogleConsentModePayload = GoogleConsentModeState & {
@@ -89,11 +95,16 @@ export function createGoogleConsentModePayload(
   return payload;
 }
 
-export function createGoogleConsentModeDefault(countryCode?: string | null, options?: GoogleConsentModeOptions): GoogleConsentModePayload {
-  return createGoogleConsentModePayload(createNovaConsentForRegion(countryCode), "default", options);
+export function createGoogleConsentModeDefault(countryCode?: string | null, options: GoogleConsentModeDefaultOptions = {}): GoogleConsentModePayload {
+  const {
+    regionPolicy = getDefaultNovaConsentRegionPolicy("nova"),
+    ...consentModeOptions
+  } = options;
+
+  return createGoogleConsentModePayload(createNovaConsentForRegion(countryCode, { regionPolicy }), "default", consentModeOptions);
 }
 
-export function createGoogleConsentModeDefaultScript(countryCode?: string | null, options?: GoogleConsentModeOptions) {
+export function createGoogleConsentModeDefaultScript(countryCode?: string | null, options?: GoogleConsentModeDefaultOptions) {
   const payload = JSON.stringify(createGoogleConsentModeDefault(countryCode, options));
 
   return [

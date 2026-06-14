@@ -6,6 +6,7 @@ import {
   grantedNovaConsentCategories,
   NOVA_CONSENT_STORAGE_KEY,
   readStoredNovaConsent,
+  resolveNovaGoogleSignalRegion,
   resolveNovaConsentRegion
 } from "./consent";
 
@@ -29,6 +30,18 @@ describe("consent model", () => {
     expect(resolveNovaConsentRegion("NO").classification).toBe("regulated");
     expect(resolveNovaConsentRegion("GB").classification).toBe("regulated");
     expect(resolveNovaConsentRegion("CH").classification).toBe("regulated");
+  });
+
+  it("supports an advertiser-only EEA policy where UK/CH are not stricter than Google's verified-signal expectation", () => {
+    expect(resolveNovaConsentRegion("GB", { regionPolicy: "eea_only" })).toEqual({
+      countryCode: "GB",
+      classification: "non_regulated"
+    });
+    expect(resolveNovaConsentRegion("CH", { regionPolicy: "eea_only" })).toEqual({
+      countryCode: "CH",
+      classification: "non_regulated"
+    });
+    expect(resolveNovaConsentRegion("DE", { regionPolicy: "eea_only" }).classification).toBe("regulated");
   });
 
   it("classifies non-regulated countries and unknown values", () => {
@@ -71,6 +84,30 @@ describe("consent model", () => {
         classification: "non_regulated"
       }
     });
+    expect(createNovaConsentForRegion("GB", { regionPolicy: "eea_only" })).toMatchObject({
+      basis: "regional_default",
+      categories: grantedNovaConsentCategories,
+      region: {
+        countryCode: "GB",
+        classification: "non_regulated"
+      }
+    });
+  });
+
+  it("separates advertiser verified-signal and publisher certified-TCF requirements", () => {
+    expect(resolveNovaGoogleSignalRegion("DE", "advertiser_tags")).toMatchObject({
+      countryCode: "DE",
+      requirement: "required"
+    });
+    expect(resolveNovaGoogleSignalRegion("GB", "advertiser_tags")).toMatchObject({
+      countryCode: "GB",
+      requirement: "not_expected"
+    });
+    expect(resolveNovaGoogleSignalRegion("CH", "publisher_ads")).toMatchObject({
+      countryCode: "CH",
+      requirement: "certified_tcf_required"
+    });
+    expect(resolveNovaGoogleSignalRegion(undefined, "publisher_ads").requirement).toBe("unknown_strict");
   });
 
   it("migrates existing v1 stored consent without basis or region as an explicit user choice", () => {

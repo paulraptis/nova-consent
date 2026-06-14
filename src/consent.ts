@@ -9,10 +9,24 @@ export type NovaConsentCategoryName = keyof NovaConsentCategories;
 export type NovaConsentOptionalCategoryName = Exclude<NovaConsentCategoryName, "necessary">;
 export type NovaConsentRegionClassification = "regulated" | "non_regulated" | "unknown";
 export type NovaConsentBasis = "user_choice" | "regional_default" | "default_deny";
+export type NovaConsentCmpMode = "nova" | "google_publisher_tcf" | "external_certified_tcf";
+export type NovaConsentRegionPolicy = "eea_only" | "eea_uk_ch";
+export type NovaGoogleConsentContext = "advertiser_tags" | "publisher_ads";
+export type NovaGoogleSignalRequirement = "required" | "not_expected" | "certified_tcf_required" | "unknown_strict";
 
 export type NovaConsentRegion = {
   countryCode?: string;
   classification: NovaConsentRegionClassification;
+};
+
+export type NovaConsentRegionOptions = {
+  regionPolicy?: NovaConsentRegionPolicy;
+};
+
+export type NovaGoogleSignalRegion = {
+  countryCode?: string;
+  context: NovaGoogleConsentContext;
+  requirement: NovaGoogleSignalRequirement;
 };
 
 export type NovaStoredConsent = {
@@ -36,7 +50,7 @@ export const NOVA_CONSENT_CHANGED_EVENT = "NovaConsentChanged" as const;
 export const NOVA_CONSENT_OPEN_PREFERENCES_EVENT = "NovaConsentOpenPreferences" as const;
 export const NOVA_CONSENT_STORAGE_KEY = "nova:consent:v1";
 
-const regulatedCountryCodes = new Set([
+const eeaCountryCodes = new Set([
   "AT",
   "BE",
   "BG",
@@ -67,11 +81,10 @@ const regulatedCountryCodes = new Set([
   "IS",
   "LI",
   "NO",
-  "GB",
-  "UK",
-  "CH",
   "EU"
 ]);
+
+const ukChCountryCodes = new Set(["GB", "UK", "CH"]);
 
 export const defaultNovaConsentCategories: NovaConsentCategories = {
   necessary: true,
@@ -93,7 +106,15 @@ export function normalizeNovaConsentCountryCode(countryCode?: string | null): st
   return normalized;
 }
 
-export function resolveNovaConsentRegion(countryCode?: string | null): NovaConsentRegion {
+export function getDefaultNovaConsentRegionPolicy(cmpMode: NovaConsentCmpMode = "nova"): NovaConsentRegionPolicy {
+  return cmpMode === "nova" ? "eea_only" : "eea_uk_ch";
+}
+
+export function isNovaConsentRegulatedCountryCode(countryCode: string, regionPolicy: NovaConsentRegionPolicy = "eea_uk_ch") {
+  return eeaCountryCodes.has(countryCode) || (regionPolicy === "eea_uk_ch" && ukChCountryCodes.has(countryCode));
+}
+
+export function resolveNovaConsentRegion(countryCode?: string | null, options: NovaConsentRegionOptions = {}): NovaConsentRegion {
   const normalized = normalizeNovaConsentCountryCode(countryCode);
   if (!normalized) {
     return {
@@ -103,7 +124,35 @@ export function resolveNovaConsentRegion(countryCode?: string | null): NovaConse
 
   return {
     countryCode: normalized,
-    classification: regulatedCountryCodes.has(normalized) ? "regulated" : "non_regulated"
+    classification: isNovaConsentRegulatedCountryCode(normalized, options.regionPolicy) ? "regulated" : "non_regulated"
+  };
+}
+
+export function resolveNovaGoogleSignalRegion(
+  countryCode?: string | null,
+  context: NovaGoogleConsentContext = "advertiser_tags"
+): NovaGoogleSignalRegion {
+  const normalized = normalizeNovaConsentCountryCode(countryCode);
+
+  if (!normalized) {
+    return {
+      context,
+      requirement: "unknown_strict"
+    };
+  }
+
+  if (context === "publisher_ads") {
+    return {
+      countryCode: normalized,
+      context,
+      requirement: isNovaConsentRegulatedCountryCode(normalized, "eea_uk_ch") ? "certified_tcf_required" : "not_expected"
+    };
+  }
+
+  return {
+    countryCode: normalized,
+    context,
+    requirement: eeaCountryCodes.has(normalized) ? "required" : "not_expected"
   };
 }
 
@@ -113,9 +162,12 @@ export function createNovaConsent(
     basis?: NovaConsentBasis;
     countryCode?: string | null;
     region?: NovaConsentRegion;
+    regionPolicy?: NovaConsentRegionPolicy;
   } = {}
 ): NovaStoredConsent {
-  const region = options.region ?? resolveNovaConsentRegion(options.countryCode);
+  const region = options.region ?? resolveNovaConsentRegion(options.countryCode, {
+    regionPolicy: options.regionPolicy
+  });
 
   return {
     version: 1,
@@ -129,8 +181,8 @@ export function createNovaConsent(
   };
 }
 
-export function createNovaConsentForRegion(countryCode?: string | null): NovaStoredConsent {
-  const region = resolveNovaConsentRegion(countryCode);
+export function createNovaConsentForRegion(countryCode?: string | null, options: NovaConsentRegionOptions = {}): NovaStoredConsent {
+  const region = resolveNovaConsentRegion(countryCode, options);
   if (region.classification === "non_regulated") {
     return createNovaConsent(grantedNovaConsentCategories, {
       basis: "regional_default",

@@ -1,4 +1,4 @@
-import { type NovaConsentCategoryName } from "./consent";
+import { type NovaConsentCategoryName, type NovaConsentCmpMode, type NovaConsentRegionPolicy } from "./consent";
 export type NovaConsentClassNames = Partial<Record<"preferencesButton" | "bannerPanel" | "bannerLayout" | "bannerCopy" | "bannerTitle" | "bannerActions" | "detailsButton" | "primaryButton" | "secondaryButton" | "modal" | "modalHeader" | "tabs" | "tab" | "tabPanel" | "categoryList" | "categoryRow" | "categoryText" | "categoryBadge" | "toggle" | "actions" | "declarationList" | "declarationItem" | "policyLinks" | "policyLink", string>>;
 export type NovaConsentPolicyLink = {
     label: string;
@@ -16,7 +16,9 @@ export type NovaCookieDeclaration = {
 };
 export type NovaConsentBannerProps = {
     brandName?: string;
+    cmpMode?: NovaConsentCmpMode;
     countryCode?: string | null;
+    regionPolicy?: NovaConsentRegionPolicy;
     privacyCopy?: string;
     bannerCopy?: string;
     preferencesCopy?: string;
@@ -33,7 +35,8 @@ export type NovaConsentBannerProps = {
     acceptAllLabel?: string;
     rejectAllLabel?: string;
     saveLabel?: string;
+    suppressInitialBanner?: boolean;
     classNames?: NovaConsentClassNames;
 };
-export declare function NovaConsentBanner({ brandName, countryCode, privacyCopy, bannerCopy, preferencesCopy, aboutCopy, policyLinks, cookieDeclarations, cookieDeclarationLastUpdated, storageKey, showPreferencesButton, preferencesButtonLabel, settingsButtonLabel, showDetailsLabel, title, acceptAllLabel, rejectAllLabel, saveLabel, classNames }: NovaConsentBannerProps): import("react").JSX.Element;
+export declare function NovaConsentBanner({ brandName, cmpMode, countryCode, regionPolicy, privacyCopy, bannerCopy, preferencesCopy, aboutCopy, policyLinks, cookieDeclarations, cookieDeclarationLastUpdated, storageKey, showPreferencesButton, preferencesButtonLabel, settingsButtonLabel, showDetailsLabel, title, acceptAllLabel, rejectAllLabel, saveLabel, suppressInitialBanner, classNames }: NovaConsentBannerProps): import("react").JSX.Element;
 //# sourceMappingURL=nova-consent-banner.d.ts.map

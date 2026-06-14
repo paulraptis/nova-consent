@@ -81,6 +81,21 @@ describe("Google Consent Mode v2 helpers", () => {
       personalization_storage: "granted",
       security_storage: "granted"
     });
+    expect(createGoogleConsentModeDefault("GB")).toMatchObject({
+      ad_storage: "granted",
+      analytics_storage: "granted",
+      ad_user_data: "granted",
+      ad_personalization: "granted"
+    });
+  });
+
+  it("can opt into stricter site-regulated defaults for UK/CH", () => {
+    expect(createGoogleConsentModeDefault("CH", { regionPolicy: "eea_uk_ch" })).toMatchObject({
+      ad_storage: "denied",
+      analytics_storage: "denied",
+      ad_user_data: "denied",
+      ad_personalization: "denied"
+    });
   });
 
   it("returns a before-tag script with v2 fields", () => {
