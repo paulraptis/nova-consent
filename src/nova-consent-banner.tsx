@@ -1,37 +1,83 @@
 "use client";
 
-import { useEffect, useState, type CSSProperties } from "react";
+import { useEffect, useMemo, useState, type CSSProperties } from "react";
 import {
   createNovaConsent,
+  createNovaConsentForRegion,
   defaultNovaConsentCategories,
+  grantedNovaConsentCategories,
   NOVA_CONSENT_OPEN_PREFERENCES_EVENT,
   NOVA_CONSENT_READY_EVENT,
   NOVA_CONSENT_STORAGE_KEY,
   publishNovaConsent,
   readStoredNovaConsent,
+  resolveNovaConsentRegion,
   type NovaConsentCategories,
+  type NovaConsentCategoryName,
+  type NovaConsentRegion,
   type NovaStoredConsent,
   writeStoredNovaConsent
 } from "./consent";
 
-export type NovaConsentClassNames = Partial<Record<"preferencesButton" | "panel" | "layout" | "copy" | "policyLinks" | "policyLink" | "toggleGrid" | "toggle" | "actions" | "primaryButton" | "secondaryButton", string>>;
+export type NovaConsentClassNames = Partial<Record<
+  | "preferencesButton"
+  | "bannerPanel"
+  | "bannerLayout"
+  | "bannerCopy"
+  | "bannerTitle"
+  | "bannerActions"
+  | "detailsButton"
+  | "primaryButton"
+  | "secondaryButton"
+  | "modal"
+  | "modalHeader"
+  | "tabs"
+  | "tab"
+  | "tabPanel"
+  | "categoryList"
+  | "categoryRow"
+  | "categoryText"
+  | "categoryBadge"
+  | "toggle"
+  | "actions"
+  | "declarationList"
+  | "declarationItem"
+  | "policyLinks"
+  | "policyLink",
+string>>;
 
 export type NovaConsentPolicyLink = {
   label: string;
   href: string;
 };
 
+export type NovaCookieDeclarationCategory = NovaConsentCategoryName | "unclassified";
+
+export type NovaCookieDeclaration = {
+  category: NovaCookieDeclarationCategory;
+  name: string;
+  vendor: string;
+  purpose: string;
+  duration: string;
+  domain?: string;
+  type?: string;
+};
+
 export type NovaConsentBannerProps = {
   brandName?: string;
+  countryCode?: string | null;
   privacyCopy?: string;
   bannerCopy?: string;
   preferencesCopy?: string;
+  aboutCopy?: string;
   policyLinks?: NovaConsentPolicyLink[];
+  cookieDeclarations?: NovaCookieDeclaration[];
+  cookieDeclarationLastUpdated?: string;
   storageKey?: string;
   showPreferencesButton?: boolean;
   preferencesButtonLabel?: string;
   settingsButtonLabel?: string;
-  showRejectAllOnBanner?: boolean;
+  showDetailsLabel?: string;
   title?: string;
   acceptAllLabel?: string;
   rejectAllLabel?: string;
@@ -39,93 +85,139 @@ export type NovaConsentBannerProps = {
   classNames?: NovaConsentClassNames;
 };
 
+type OpenView = "banner" | "settings" | null;
+type SettingsTab = "consent" | "details" | "about";
+
 export function NovaConsentBanner({
   brandName = "Nova",
+  countryCode,
   privacyCopy,
   bannerCopy,
   preferencesCopy,
+  aboutCopy,
   policyLinks = defaultPolicyLinks,
+  cookieDeclarations = [],
+  cookieDeclarationLastUpdated,
   storageKey = NOVA_CONSENT_STORAGE_KEY,
   showPreferencesButton = true,
   preferencesButtonLabel = "Cookie preferences",
-  settingsButtonLabel = "Cookie Settings",
-  showRejectAllOnBanner = false,
-  title = "Privacy Preference Centre",
-  acceptAllLabel = "Accept All Cookies",
-  rejectAllLabel = "Reject All",
-  saveLabel = "Confirm My Choices",
+  settingsButtonLabel = "Cookie settings",
+  showDetailsLabel = "Show details",
+  title = "This website uses cookies",
+  acceptAllLabel = "Allow all",
+  rejectAllLabel = "Deny",
+  saveLabel = "Allow selection",
   classNames = {}
 }: NovaConsentBannerProps) {
   const [consent, setConsent] = useState<NovaStoredConsent | null>(null);
-  const [draft, setDraft] = useState<NovaConsentCategories>(defaultNovaConsentCategories);
-  const [openView, setOpenView] = useState<"banner" | "preferences" | null>(null);
+  const [draft, setDraft] = useState<NovaConsentCategories>(grantedNovaConsentCategories);
+  const [openView, setOpenView] = useState<OpenView>(null);
+  const [activeTab, setActiveTab] = useState<SettingsTab>("details");
+  const [region, setRegion] = useState<NovaConsentRegion>(() => resolveNovaConsentRegion(countryCode));
+  const declarationCounts = useMemo(() => countDeclarations(cookieDeclarations), [cookieDeclarations]);
 
   useEffect(() => {
     const stored = readStoredNovaConsent(storageKey);
+
     if (stored) {
       publishNovaConsent(stored, NOVA_CONSENT_READY_EVENT);
       queueMicrotask(() => {
         setConsent(stored);
         setDraft(stored.categories);
+        setRegion(stored.region);
       });
     } else {
-      const initial = createNovaConsent(defaultNovaConsentCategories);
+      const initial = createNovaConsentForRegion(countryCode);
       publishNovaConsent(initial, NOVA_CONSENT_READY_EVENT);
-      queueMicrotask(() => setOpenView("banner"));
+      queueMicrotask(() => {
+        setRegion(initial.region);
+        if (initial.region.classification === "non_regulated") {
+          try {
+            writeStoredNovaConsent(initial, storageKey);
+          } catch {
+            // Runtime consent still applies for this page view if storage is unavailable.
+          }
+          setConsent(initial);
+          setDraft(initial.categories);
+          setOpenView(null);
+        } else {
+          setDraft(grantedNovaConsentCategories);
+          setOpenView("banner");
+        }
+      });
     }
 
     function openPreferences() {
       const latest = readStoredNovaConsent(storageKey);
-      setDraft(latest?.categories ?? defaultNovaConsentCategories);
-      setOpenView("preferences");
+      setDraft(latest?.categories ?? window.NovaConsent?.categories ?? grantedNovaConsentCategories);
+      setActiveTab("details");
+      setOpenView("settings");
     }
 
     window.addEventListener(NOVA_CONSENT_OPEN_PREFERENCES_EVENT, openPreferences);
     return () => window.removeEventListener(NOVA_CONSENT_OPEN_PREFERENCES_EVENT, openPreferences);
-  }, [storageKey]);
+  }, [countryCode, storageKey]);
 
   function save(categories: NovaConsentCategories) {
-    const next = createNovaConsent(categories);
+    const next = createNovaConsent(categories, {
+      basis: "user_choice",
+      region: window.NovaConsent?.region ?? region
+    });
+
     try {
       writeStoredNovaConsent(next, storageKey);
     } catch {
       // Consent still applies for the current page view if storage is unavailable.
     }
+
     setConsent(next);
     setDraft(next.categories);
+    setRegion(next.region);
     setOpenView(null);
     publishNovaConsent(next, "NovaConsentChanged");
+  }
+
+  function openSettings(tab: SettingsTab) {
+    const latest = readStoredNovaConsent(storageKey);
+    setDraft(latest?.categories ?? (consent ? consent.categories : grantedNovaConsentCategories));
+    setActiveTab(tab);
+    setOpenView("settings");
   }
 
   const hasStoredChoice = Boolean(consent);
   const bannerMessage = bannerCopy ?? defaultBannerCopy;
   const preferencesMessage = preferencesCopy ?? privacyCopy ?? defaultPreferencesCopy(brandName);
+  const aboutMessage = aboutCopy ?? defaultAboutCopy(brandName, region);
 
   return (
     <>
       {showPreferencesButton && hasStoredChoice ? (
-        <button type="button" onClick={() => setOpenView("preferences")} className={classNames.preferencesButton} style={classNames.preferencesButton ? undefined : styles.preferencesButton}>
+        <button type="button" onClick={() => openSettings("details")} className={classNames.preferencesButton} style={classNames.preferencesButton ? undefined : styles.preferencesButton}>
           {preferencesButtonLabel}
         </button>
       ) : null}
 
       {openView === "banner" ? (
-        <div className={classNames.panel} style={classNames.panel ? undefined : styles.bannerPanel} role="dialog" aria-modal="false" aria-label="Cookie consent">
-          <div className={classNames.layout} style={classNames.layout ? undefined : styles.bannerLayout}>
-            <p className={classNames.copy} style={classNames.copy ? undefined : styles.bannerCopy}>
-              {bannerMessage}
-              {policyLinks.length > 0 ? <PolicyLinks links={policyLinks} classNames={classNames} /> : null}
-            </p>
-            <div className={classNames.actions} style={classNames.actions ? undefined : styles.bannerActions}>
-              <button type="button" onClick={() => save({ necessary: true, analytics: true, marketing: true, preferences: true })} className={classNames.primaryButton} style={classNames.primaryButton ? undefined : styles.primaryButton}>
+        <div className={classNames.bannerPanel} style={classNames.bannerPanel ? undefined : styles.bannerPanel} role="dialog" aria-modal="false" aria-label="Cookie consent">
+          <div className={classNames.bannerLayout} style={classNames.bannerLayout ? undefined : styles.bannerLayout}>
+            <div>
+              <h2 className={classNames.bannerTitle} style={classNames.bannerTitle ? undefined : styles.bannerTitle}>{title}</h2>
+              <p className={classNames.bannerCopy} style={classNames.bannerCopy ? undefined : styles.bannerCopy}>
+                {bannerMessage} You can manage your preferences in{" "}
+                <button type="button" onClick={() => openSettings("details")} style={styles.inlineButton}>
+                  {settingsButtonLabel}
+                </button>.
+              </p>
+              <button type="button" onClick={() => openSettings("details")} className={classNames.detailsButton} style={classNames.detailsButton ? undefined : styles.detailsButton}>
+                {showDetailsLabel}
+                <span style={styles.detailsArrow}>›</span>
+              </button>
+            </div>
+            <div className={classNames.bannerActions} style={classNames.bannerActions ? undefined : styles.bannerActions}>
+              <button type="button" onClick={() => save(grantedNovaConsentCategories)} className={classNames.primaryButton} style={classNames.primaryButton ? undefined : styles.primaryButton}>
                 {acceptAllLabel}
               </button>
-              {showRejectAllOnBanner ? (
-                <button type="button" onClick={() => save(defaultNovaConsentCategories)} className={classNames.secondaryButton} style={classNames.secondaryButton ? undefined : styles.secondaryButton}>
-                  {rejectAllLabel}
-                </button>
-              ) : null}
-              <button type="button" onClick={() => setOpenView("preferences")} className={classNames.secondaryButton} style={classNames.secondaryButton ? undefined : styles.secondaryButton}>
+              <button type="button" onClick={() => openSettings("details")} className={classNames.secondaryButton} style={classNames.secondaryButton ? undefined : styles.secondaryButton}>
                 {settingsButtonLabel}
               </button>
             </div>
@@ -133,37 +225,199 @@ export function NovaConsentBanner({
         </div>
       ) : null}
 
-      {openView === "preferences" ? (
-        <div className={classNames.panel} style={classNames.panel ? undefined : styles.panel} role="dialog" aria-modal="false" aria-label={title}>
-          <div className={classNames.layout} style={classNames.layout ? undefined : styles.layout}>
-            <div>
-              <p style={styles.title}>{title}</p>
-              <p className={classNames.copy} style={classNames.copy ? undefined : styles.copy}>{preferencesMessage}</p>
-              <button type="button" onClick={() => save({ necessary: true, analytics: true, marketing: true, preferences: true })} className={classNames.primaryButton} style={classNames.primaryButton ? undefined : styles.fullWidthPrimaryButton}>
-                Allow All
-              </button>
-              <div className={classNames.toggleGrid} style={classNames.toggleGrid ? undefined : styles.toggleGrid}>
-                <ConsentToggle label="Analytics" checked={draft.analytics} className={classNames.toggle} onChange={(analytics) => setDraft({ ...draft, analytics })} />
-                <ConsentToggle label="Marketing" checked={draft.marketing} className={classNames.toggle} onChange={(marketing) => setDraft({ ...draft, marketing })} />
-                <ConsentToggle label="Preferences" checked={draft.preferences} className={classNames.toggle} onChange={(preferences) => setDraft({ ...draft, preferences })} />
-                <label className={classNames.toggle} style={classNames.toggle ? undefined : styles.toggle}>
-                  <span>Necessary</span>
-                  <span style={styles.alwaysOn}>Always on</span>
-                </label>
-              </div>
-            </div>
-            <div className={classNames.actions} style={classNames.actions ? undefined : styles.actions}>
-              <button type="button" onClick={() => save(defaultNovaConsentCategories)} className={classNames.secondaryButton} style={classNames.secondaryButton ? undefined : styles.secondaryButton}>
-                {rejectAllLabel}
-              </button>
-              <button type="button" onClick={() => save({ ...draft, necessary: true })} className={classNames.primaryButton} style={classNames.primaryButton ? undefined : styles.primaryButton}>
-                {saveLabel}
-              </button>
-            </div>
+      {openView === "settings" ? (
+        <div className={classNames.modal} style={classNames.modal ? undefined : styles.modal} role="dialog" aria-modal="true" aria-label="Cookie settings">
+          <div className={classNames.modalHeader} style={classNames.modalHeader ? undefined : styles.modalHeader}>
+            <Tabs activeTab={activeTab} classNames={classNames} onChange={setActiveTab} />
+          </div>
+
+          <div className={classNames.tabPanel} style={classNames.tabPanel ? undefined : styles.tabPanel}>
+            {activeTab === "consent" ? (
+              <section>
+                <h2 style={styles.modalTitle}>{title}</h2>
+                <p style={styles.copy}>{preferencesMessage}</p>
+                <div style={styles.consentSummary}>
+                  <span>Current region basis</span>
+                  <strong>{region.classification.replace("_", " ")}</strong>
+                </div>
+              </section>
+            ) : null}
+
+            {activeTab === "details" ? (
+              <section>
+                <CategoryRows
+                  declarations={cookieDeclarations}
+                  declarationCounts={declarationCounts}
+                  draft={draft}
+                  classNames={classNames}
+                  onDraftChange={setDraft}
+                />
+                <CookieDeclarationList declarations={cookieDeclarations} lastUpdated={cookieDeclarationLastUpdated} classNames={classNames} />
+              </section>
+            ) : null}
+
+            {activeTab === "about" ? (
+              <section>
+                <h2 style={styles.modalTitle}>About cookies</h2>
+                <p style={styles.copy}>{aboutMessage}</p>
+                {policyLinks.length > 0 ? <PolicyLinks links={policyLinks} classNames={classNames} /> : null}
+                {cookieDeclarationLastUpdated ? <p style={styles.lastUpdated}>Cookie declaration last updated on {cookieDeclarationLastUpdated}.</p> : null}
+              </section>
+            ) : null}
+          </div>
+
+          <div className={classNames.actions} style={classNames.actions ? undefined : styles.actions}>
+            <button type="button" onClick={() => save(defaultNovaConsentCategories)} className={classNames.secondaryButton} style={classNames.secondaryButton ? undefined : styles.actionButton}>
+              {rejectAllLabel}
+            </button>
+            <button type="button" onClick={() => save({ ...draft, necessary: true })} className={classNames.primaryButton} style={classNames.primaryButton ? undefined : styles.actionButtonPrimary}>
+              {saveLabel}
+            </button>
+            <button type="button" onClick={() => save(grantedNovaConsentCategories)} className={classNames.primaryButton} style={classNames.primaryButton ? undefined : styles.actionButtonPrimary}>
+              {acceptAllLabel}
+            </button>
           </div>
         </div>
       ) : null}
     </>
+  );
+}
+
+function Tabs({ activeTab, classNames, onChange }: { activeTab: SettingsTab; classNames: NovaConsentClassNames; onChange: (tab: SettingsTab) => void }) {
+  const tabs: Array<{ id: SettingsTab; label: string }> = [
+    { id: "consent", label: "Consent" },
+    { id: "details", label: "Details" },
+    { id: "about", label: "About" }
+  ];
+
+  return (
+    <div className={classNames.tabs} style={classNames.tabs ? undefined : styles.tabs} role="tablist" aria-label="Cookie settings sections">
+      {tabs.map((tab) => (
+        <button
+          key={tab.id}
+          type="button"
+          role="tab"
+          aria-selected={activeTab === tab.id}
+          onClick={() => onChange(tab.id)}
+          className={classNames.tab}
+          style={classNames.tab ? undefined : {
+            ...styles.tab,
+            ...(activeTab === tab.id ? styles.tabActive : {})
+          }}
+        >
+          {tab.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function CategoryRows({
+  declarations,
+  declarationCounts,
+  draft,
+  classNames,
+  onDraftChange
+}: {
+  declarations: NovaCookieDeclaration[];
+  declarationCounts: Record<NovaCookieDeclarationCategory, number>;
+  draft: NovaConsentCategories;
+  classNames: NovaConsentClassNames;
+  onDraftChange: (draft: NovaConsentCategories) => void;
+}) {
+  return (
+    <div className={classNames.categoryList} style={classNames.categoryList ? undefined : styles.categoryList}>
+      {categoryDefinitions.map((definition) => {
+        const categoryDeclarations = declarations.filter((declaration) => declaration.category === definition.id);
+        const checked = definition.id === "necessary" ? true : draft[definition.id];
+
+        return (
+          <div key={definition.id} className={classNames.categoryRow} style={classNames.categoryRow ? undefined : styles.categoryRow}>
+            <div style={styles.rowTop}>
+              <div className={classNames.categoryText} style={classNames.categoryText ? undefined : styles.categoryText}>
+                <span style={styles.chevron}>⌄</span>
+                <h3 style={styles.categoryTitle}>
+                  {definition.label}
+                  <span className={classNames.categoryBadge} style={classNames.categoryBadge ? undefined : styles.categoryBadge}>{declarationCounts[definition.id] ?? 0}</span>
+                </h3>
+              </div>
+              <Switch
+                checked={checked}
+                disabled={definition.id === "necessary"}
+                label={definition.label}
+                className={classNames.toggle}
+                onChange={(nextChecked) => {
+                  if (definition.id === "necessary") return;
+                  onDraftChange({
+                    ...draft,
+                    [definition.id]: nextChecked
+                  });
+                }}
+              />
+            </div>
+            <p style={styles.categoryCopy}>{definition.copy}</p>
+            {categoryDeclarations.length > 0 ? (
+              <div style={styles.inlineDeclarations}>
+                {categoryDeclarations.map((declaration) => (
+                  <span key={`${declaration.vendor}:${declaration.name}`} style={styles.inlineDeclaration}>
+                    {declaration.vendor}: {declaration.name}
+                  </span>
+                ))}
+              </div>
+            ) : null}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+function Switch({ checked, disabled, label, className, onChange }: { checked: boolean; disabled?: boolean; label: string; className?: string; onChange: (checked: boolean) => void }) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={checked}
+      aria-label={`${label} cookies`}
+      disabled={disabled}
+      onClick={() => onChange(!checked)}
+      className={className}
+      style={className ? undefined : {
+        ...styles.switch,
+        ...(checked ? styles.switchOn : styles.switchOff),
+        ...(disabled ? styles.switchDisabled : {})
+      }}
+    >
+      <span style={{
+        ...styles.switchKnob,
+        transform: checked ? "translateX(25px)" : "translateX(0)"
+      }} />
+    </button>
+  );
+}
+
+function CookieDeclarationList({ declarations, lastUpdated, classNames }: { declarations: NovaCookieDeclaration[]; lastUpdated?: string; classNames: NovaConsentClassNames }) {
+  if (declarations.length === 0) {
+    return (
+      <div className={classNames.declarationList} style={classNames.declarationList ? undefined : styles.declarationList}>
+        <p style={styles.copy}>No non-essential cookie or vendor declaration has been provided for this site yet.</p>
+        {lastUpdated ? <p style={styles.lastUpdated}>Cookie declaration last updated on {lastUpdated}.</p> : null}
+      </div>
+    );
+  }
+
+  return (
+    <div className={classNames.declarationList} style={classNames.declarationList ? undefined : styles.declarationList}>
+      {declarations.map((declaration) => (
+        <article key={`${declaration.category}:${declaration.vendor}:${declaration.name}`} className={classNames.declarationItem} style={classNames.declarationItem ? undefined : styles.declarationItem}>
+          <strong>{declaration.name}</strong>
+          <span>{declaration.vendor}</span>
+          <p>{declaration.purpose}</p>
+          <small>{declaration.category} · {declaration.duration}{declaration.domain ? ` · ${declaration.domain}` : ""}{declaration.type ? ` · ${declaration.type}` : ""}</small>
+        </article>
+      ))}
+      {lastUpdated ? <p style={styles.lastUpdated}>Cookie declaration last updated on {lastUpdated}.</p> : null}
+    </div>
   );
 }
 
@@ -182,25 +436,66 @@ function PolicyLinks({ links, classNames }: { links: NovaConsentPolicyLink[]; cl
   );
 }
 
-function ConsentToggle({ label, checked, className, onChange }: { label: string; checked: boolean; className?: string; onChange: (checked: boolean) => void }) {
-  return (
-    <label className={className} style={className ? undefined : styles.toggle}>
-      <span>{label}</span>
-      <input type="checkbox" checked={checked} onChange={(event) => onChange(event.target.checked)} style={styles.checkbox} />
-    </label>
-  );
+function countDeclarations(declarations: NovaCookieDeclaration[]) {
+  return declarations.reduce<Record<NovaCookieDeclarationCategory, number>>((counts, declaration) => {
+    counts[declaration.category] = (counts[declaration.category] ?? 0) + 1;
+    return counts;
+  }, {
+    necessary: 0,
+    preferences: 0,
+    analytics: 0,
+    marketing: 0,
+    unclassified: 0
+  });
 }
 
-const defaultBannerCopy = "We use cookies to make our website work properly, to personalise content and advertisements, to provide social media features, and to analyse our traffic. We also share information about your use of our website with our social media, advertising, and analytics partners.";
+const defaultBannerCopy = "We use cookies to enhance your experience on our website, analyze site traffic, and personalize content and ads. By clicking \"Allow all\", you consent to our use of cookies.";
 
 const defaultPolicyLinks: NovaConsentPolicyLink[] = [
   { label: "Cookie policy", href: "/legal/cookies" },
   { label: "Privacy policy", href: "/legal/privacy" }
 ];
 
+const categoryDefinitions: Array<{
+  id: NovaConsentCategoryName;
+  label: string;
+  copy: string;
+}> = [
+  {
+    id: "necessary",
+    label: "Necessary",
+    copy: "Necessary cookies help make a website usable by enabling basic functions like page navigation and access to secure areas of the website. The website cannot function properly without these cookies."
+  },
+  {
+    id: "preferences",
+    label: "Preferences",
+    copy: "Preference cookies enable a website to remember information that changes the way the website behaves or looks, like your preferred language or the region that you are in."
+  },
+  {
+    id: "analytics",
+    label: "Analytics",
+    copy: "Analytics cookies help website owners understand how visitors interact with websites by collecting and reporting information."
+  },
+  {
+    id: "marketing",
+    label: "Marketing",
+    copy: "Marketing cookies are used to track visitors across websites. The intention is to display ads that are relevant and engaging for the individual user."
+  }
+];
+
 function defaultPreferencesCopy(brandName: string) {
-  return `When you visit any website, it may store or retrieve information on your browser, mostly in the form of cookies. This information might be about you, your preferences or your device and is mostly used to make ${brandName} work as you expect it to. Because we respect your right to privacy, you can choose not to allow some types of cookies. Blocking some types of cookies may impact your experience of the site and the services we are able to offer.`;
+  return `We use necessary cookies to operate ${brandName}. Optional analytics, marketing, and preference cookies can be changed at any time.`;
 }
+
+function defaultAboutCopy(brandName: string, region: NovaConsentRegion) {
+  const regionCopy = region.countryCode ? `${region.countryCode} (${region.classification.replace("_", " ")})` : region.classification.replace("_", " ");
+  return `${brandName} uses Nova Cookies to store your consent choices and control optional vendors by category. Your current region classification is ${regionCopy}.`;
+}
+
+const accent = "var(--nova-cookies-accent, #1238f2)";
+const text = "var(--nova-cookies-text, #1f2328)";
+const muted = "var(--nova-cookies-muted, #525a66)";
+const border = "var(--nova-cookies-border, #d9dde4)";
 
 const styles = {
   preferencesButton: {
@@ -209,157 +504,324 @@ const styles = {
     left: 12,
     zIndex: 50,
     borderRadius: 6,
-    border: "1px solid #d8dee8",
+    border: `1px solid ${border}`,
     background: "#ffffff",
-    color: "#334155",
+    color: text,
     padding: "8px 12px",
     fontSize: 12,
     fontWeight: 700,
     boxShadow: "0 1px 6px rgba(15, 23, 42, 0.12)",
     cursor: "pointer"
   },
-  panel: {
-    position: "fixed",
-    left: 12,
-    right: 12,
-    bottom: 12,
-    zIndex: 50,
-    maxWidth: 760,
-    margin: "0 auto",
-    borderRadius: 8,
-    border: "1px solid #d8dee8",
-    background: "#ffffff",
-    padding: 16,
-    boxShadow: "0 20px 55px rgba(15, 23, 42, 0.22)",
-    color: "#0f172a"
-  },
   bannerPanel: {
     position: "fixed",
-    left: 16,
-    right: 16,
-    bottom: 16,
+    left: 0,
+    right: 0,
+    bottom: 0,
     zIndex: 50,
-    maxWidth: 1600,
-    margin: "0 auto",
-    borderRadius: 8,
-    border: "1px solid #d8dee8",
+    borderTop: `1px solid ${border}`,
     background: "#ffffff",
-    padding: 20,
-    boxShadow: "0 20px 55px rgba(15, 23, 42, 0.24)",
-    color: "#12336d"
-  },
-  layout: {
-    display: "grid",
-    gridTemplateColumns: "minmax(0, 1fr)",
-    gap: 16
+    padding: "28px 5vw",
+    boxShadow: "0 -18px 55px rgba(15, 23, 42, 0.16)",
+    color: text
   },
   bannerLayout: {
     display: "grid",
-    gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 320px), 1fr))",
+    gridTemplateColumns: "minmax(0, 1fr) minmax(240px, 360px)",
     alignItems: "center",
-    gap: 28
+    gap: 48,
+    maxWidth: 1600,
+    margin: "0 auto"
   },
-  title: {
-    margin: 0,
-    fontSize: 14,
+  bannerTitle: {
+    margin: "0 0 16px",
+    fontSize: 24,
+    lineHeight: 1.2,
     fontWeight: 800,
-    color: "#0f172a"
-  },
-  copy: {
-    margin: "8px 0 0",
-    fontSize: 14,
-    lineHeight: 1.55,
-    color: "#475569"
+    color: "#080b11"
   },
   bannerCopy: {
     margin: 0,
-    fontSize: 15,
-    lineHeight: 1.55,
-    color: "#15376f",
-    fontWeight: 600
+    maxWidth: 900,
+    fontSize: 18,
+    lineHeight: 1.75,
+    color: text
   },
-  policyLinks: {
-    display: "inline-flex",
-    gap: 8,
-    marginLeft: 8
-  },
-  policySeparator: {
-    color: "#1f6fe5",
-    marginRight: 8
-  },
-  policyLink: {
-    color: "#2878f0",
-    fontWeight: 800,
-    textDecoration: "none"
-  },
-  toggleGrid: {
-    display: "grid",
-    gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))",
-    gap: 10,
-    marginTop: 14
-  },
-  toggle: {
-    display: "flex",
-    alignItems: "center",
-    justifyContent: "space-between",
-    gap: 12,
-    borderRadius: 6,
-    border: "1px solid #e2e8f0",
-    padding: "9px 10px",
-    fontSize: 14,
+  inlineButton: {
+    border: 0,
+    background: "transparent",
+    color: accent,
+    padding: 0,
+    font: "inherit",
     fontWeight: 600,
-    color: "#1e293b"
+    textDecoration: "underline",
+    cursor: "pointer"
   },
-  checkbox: {
-    width: 16,
-    height: 16,
-    accentColor: "#1d4ed8"
-  },
-  alwaysOn: {
-    fontSize: 11,
-    fontWeight: 800,
-    color: "#64748b",
-    textTransform: "uppercase"
-  },
-  actions: {
-    display: "grid",
-    gridTemplateColumns: "1fr",
-    gap: 8
-  },
-  bannerActions: {
-    display: "grid",
-    gridTemplateColumns: "1fr",
-    gap: 12
-  },
-  primaryButton: {
-    borderRadius: 6,
-    border: "2px solid #2878f0",
-    background: "#2878f0",
-    color: "#ffffff",
-    padding: "12px 18px",
-    fontSize: 15,
+  detailsButton: {
+    display: "inline-flex",
+    alignItems: "center",
+    gap: 12,
+    marginTop: 28,
+    border: 0,
+    background: "transparent",
+    color: accent,
+    padding: 0,
+    fontSize: 16,
     fontWeight: 800,
     cursor: "pointer"
   },
-  fullWidthPrimaryButton: {
-    width: "100%",
-    marginTop: 18,
+  detailsArrow: {
+    fontSize: 30,
+    lineHeight: 1
+  },
+  bannerActions: {
+    display: "grid",
+    gap: 16,
+    borderLeft: `1px solid ${border}`,
+    paddingLeft: 48
+  },
+  primaryButton: {
+    minHeight: 56,
     borderRadius: 6,
-    border: "2px solid #2878f0",
-    background: "#2878f0",
+    border: `2px solid ${accent}`,
+    background: accent,
     color: "#ffffff",
-    padding: "12px 18px",
-    fontSize: 15,
+    padding: "14px 20px",
+    fontSize: 17,
     fontWeight: 800,
     cursor: "pointer"
   },
   secondaryButton: {
+    minHeight: 56,
     borderRadius: 6,
-    border: "2px solid #2878f0",
+    border: `2px solid ${accent}`,
     background: "#ffffff",
-    color: "#2878f0",
-    padding: "12px 18px",
-    fontSize: 15,
+    color: accent,
+    padding: "14px 20px",
+    fontSize: 17,
+    fontWeight: 800,
+    cursor: "pointer"
+  },
+  modal: {
+    position: "fixed",
+    left: "50%",
+    top: "50%",
+    zIndex: 60,
+    width: "min(calc(100vw - 32px), 1060px)",
+    maxHeight: "min(92dvh, 920px)",
+    transform: "translate(-50%, -50%)",
+    display: "grid",
+    gridTemplateRows: "auto minmax(0, 1fr) auto",
+    borderRadius: 8,
+    border: `1px solid ${border}`,
+    background: "#ffffff",
+    color: text,
+    boxShadow: "0 28px 90px rgba(15, 23, 42, 0.28)",
+    overflow: "hidden"
+  },
+  modalHeader: {
+    borderBottom: `1px solid ${border}`
+  },
+  tabs: {
+    display: "grid",
+    gridTemplateColumns: "repeat(3, minmax(0, 1fr))"
+  },
+  tab: {
+    minHeight: 76,
+    border: 0,
+    borderBottom: "4px solid transparent",
+    background: "#ffffff",
+    color: text,
+    fontSize: 17,
+    fontWeight: 800,
+    cursor: "pointer"
+  },
+  tabActive: {
+    color: accent,
+    borderBottomColor: accent
+  },
+  tabPanel: {
+    overflow: "auto",
+    padding: "28px 32px"
+  },
+  modalTitle: {
+    margin: "0 0 10px",
+    fontSize: 24,
+    lineHeight: 1.25,
+    color: text
+  },
+  copy: {
+    margin: 0,
+    fontSize: 16,
+    lineHeight: 1.6,
+    color: muted
+  },
+  consentSummary: {
+    display: "flex",
+    justifyContent: "space-between",
+    gap: 16,
+    marginTop: 22,
+    border: `1px solid ${border}`,
+    borderRadius: 6,
+    padding: "14px 16px",
+    color: text
+  },
+  categoryList: {
+    display: "grid",
+    gap: 0,
+    borderTop: `1px solid ${border}`
+  },
+  categoryRow: {
+    borderBottom: `1px solid ${border}`,
+    padding: "22px 0"
+  },
+  rowTop: {
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 24
+  },
+  categoryText: {
+    display: "flex",
+    alignItems: "center",
+    minWidth: 0,
+    gap: 16
+  },
+  chevron: {
+    color: text,
+    fontSize: 24,
+    lineHeight: 1
+  },
+  categoryTitle: {
+    display: "flex",
+    alignItems: "center",
+    gap: 10,
+    margin: 0,
+    fontSize: 18,
+    lineHeight: 1.2,
+    color: text
+  },
+  categoryBadge: {
+    display: "inline-flex",
+    alignItems: "center",
+    justifyContent: "center",
+    minWidth: 24,
+    height: 24,
+    borderRadius: 999,
+    background: "#e5e7eb",
+    color: "#3f4652",
+    fontSize: 13,
+    fontWeight: 800,
+    padding: "0 7px"
+  },
+  categoryCopy: {
+    margin: "18px 0 0 64px",
+    maxWidth: 880,
+    fontSize: 17,
+    lineHeight: 1.55,
+    color: text
+  },
+  inlineDeclarations: {
+    display: "flex",
+    flexWrap: "wrap",
+    gap: 8,
+    margin: "14px 0 0 64px"
+  },
+  inlineDeclaration: {
+    borderRadius: 999,
+    background: "#f1f5f9",
+    color: "#334155",
+    padding: "6px 10px",
+    fontSize: 12,
+    fontWeight: 700
+  },
+  switch: {
+    position: "relative",
+    width: 76,
+    height: 44,
+    flex: "0 0 auto",
+    border: 0,
+    borderRadius: 999,
+    padding: 4,
+    cursor: "pointer"
+  },
+  switchOn: {
+    background: accent
+  },
+  switchOff: {
+    background: "#151719"
+  },
+  switchDisabled: {
+    cursor: "not-allowed"
+  },
+  switchKnob: {
+    display: "block",
+    width: 36,
+    height: 36,
+    borderRadius: 999,
+    background: "#ffffff",
+    transition: "transform 160ms ease"
+  },
+  declarationList: {
+    display: "grid",
+    gap: 10,
+    marginTop: 24
+  },
+  declarationItem: {
+    display: "grid",
+    gap: 5,
+    border: `1px solid ${border}`,
+    borderRadius: 6,
+    padding: "12px 14px",
+    color: text
+  },
+  lastUpdated: {
+    margin: "18px 0 0",
+    color: muted,
+    fontSize: 14
+  },
+  policyLinks: {
+    display: "inline-flex",
+    flexWrap: "wrap",
+    gap: 8,
+    marginTop: 18,
+    fontSize: 15
+  },
+  policySeparator: {
+    color: accent,
+    marginRight: 8
+  },
+  policyLink: {
+    color: accent,
+    fontWeight: 800,
+    textDecoration: "none"
+  },
+  actions: {
+    display: "grid",
+    gridTemplateColumns: "repeat(3, minmax(0, 1fr))",
+    gap: 10,
+    borderTop: `1px solid ${border}`,
+    padding: "16px 24px"
+  },
+  actionButton: {
+    minHeight: 56,
+    borderRadius: 6,
+    border: `2px solid ${accent}`,
+    background: accent,
+    color: "#ffffff",
+    padding: "14px 18px",
+    fontSize: 16,
+    fontWeight: 800,
+    cursor: "pointer"
+  },
+  actionButtonPrimary: {
+    minHeight: 56,
+    borderRadius: 6,
+    border: `2px solid ${accent}`,
+    background: accent,
+    color: "#ffffff",
+    padding: "14px 18px",
+    fontSize: 16,
     fontWeight: 800,
     cursor: "pointer"
   }

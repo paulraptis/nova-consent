@@ -2,21 +2,97 @@ export const NOVA_CONSENT_READY_EVENT = "NovaConsentReady";
 export const NOVA_CONSENT_CHANGED_EVENT = "NovaConsentChanged";
 export const NOVA_CONSENT_OPEN_PREFERENCES_EVENT = "NovaConsentOpenPreferences";
 export const NOVA_CONSENT_STORAGE_KEY = "nova:consent:v1";
+const regulatedCountryCodes = new Set([
+    "AT",
+    "BE",
+    "BG",
+    "HR",
+    "CY",
+    "CZ",
+    "DK",
+    "EE",
+    "FI",
+    "FR",
+    "DE",
+    "GR",
+    "HU",
+    "IE",
+    "IT",
+    "LV",
+    "LT",
+    "LU",
+    "MT",
+    "NL",
+    "PL",
+    "PT",
+    "RO",
+    "SK",
+    "SI",
+    "ES",
+    "SE",
+    "IS",
+    "LI",
+    "NO",
+    "GB",
+    "UK",
+    "CH",
+    "EU"
+]);
 export const defaultNovaConsentCategories = {
     necessary: true,
     analytics: false,
     marketing: false,
     preferences: false
 };
-export function createNovaConsent(categories) {
+export const grantedNovaConsentCategories = {
+    necessary: true,
+    analytics: true,
+    marketing: true,
+    preferences: true
+};
+export function normalizeNovaConsentCountryCode(countryCode) {
+    const normalized = countryCode?.trim().toUpperCase();
+    if (!normalized || normalized === "UNKNOWN" || normalized === "XX")
+        return undefined;
+    return normalized;
+}
+export function resolveNovaConsentRegion(countryCode) {
+    const normalized = normalizeNovaConsentCountryCode(countryCode);
+    if (!normalized) {
+        return {
+            classification: "unknown"
+        };
+    }
+    return {
+        countryCode: normalized,
+        classification: regulatedCountryCodes.has(normalized) ? "regulated" : "non_regulated"
+    };
+}
+export function createNovaConsent(categories, options = {}) {
+    const region = options.region ?? resolveNovaConsentRegion(options.countryCode);
     return {
         version: 1,
         categories: {
             ...categories,
             necessary: true
         },
+        basis: options.basis ?? "user_choice",
+        region,
         updatedAt: new Date().toISOString()
     };
+}
+export function createNovaConsentForRegion(countryCode) {
+    const region = resolveNovaConsentRegion(countryCode);
+    if (region.classification === "non_regulated") {
+        return createNovaConsent(grantedNovaConsentCategories, {
+            basis: "regional_default",
+            region
+        });
+    }
+    return createNovaConsent(defaultNovaConsentCategories, {
+        basis: "default_deny",
+        region
+    });
 }
 export function readStoredNovaConsent(storageKey = NOVA_CONSENT_STORAGE_KEY) {
     if (typeof window === "undefined")
@@ -28,11 +104,22 @@ export function readStoredNovaConsent(storageKey = NOVA_CONSENT_STORAGE_KEY) {
         const parsed = JSON.parse(raw);
         if (parsed.version !== 1 || !parsed.categories)
             return null;
+        const basis = parsed.basis ?? "user_choice";
+        const classification = parsed.region?.classification;
+        const countryCode = parsed.region?.countryCode;
         return createNovaConsent({
             necessary: true,
             analytics: Boolean(parsed.categories.analytics),
             marketing: Boolean(parsed.categories.marketing),
             preferences: Boolean(parsed.categories.preferences)
+        }, {
+            basis,
+            region: classification === "regulated" || classification === "non_regulated" || classification === "unknown"
+                ? {
+                    countryCode: normalizeNovaConsentCountryCode(countryCode),
+                    classification
+                }
+                : resolveNovaConsentRegion(countryCode)
         });
     }
     catch {
@@ -55,7 +142,18 @@ export function openNovaConsentPreferences() {
         return;
     window.dispatchEvent(new CustomEvent(NOVA_CONSENT_OPEN_PREFERENCES_EVENT));
 }
+export function novaConsentCategoryGranted(category) {
+    if (category === "necessary")
+        return true;
+    return Boolean(typeof window !== "undefined" && window.NovaConsent?.categories[category]);
+}
 export function analyticsConsentGranted() {
-    return Boolean(typeof window !== "undefined" && window.NovaConsent?.categories.analytics);
+    return novaConsentCategoryGranted("analytics");
+}
+export function marketingConsentGranted() {
+    return novaConsentCategoryGranted("marketing");
+}
+export function preferencesConsentGranted() {
+    return novaConsentCategoryGranted("preferences");
 }
 //# sourceMappingURL=consent.js.map

@@ -1,8 +1,17 @@
 import { act } from "react";
+import type { ComponentProps } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { NOVA_CONSENT_CHANGED_EVENT, NOVA_CONSENT_OPEN_PREFERENCES_EVENT, NOVA_CONSENT_READY_EVENT, NOVA_CONSENT_STORAGE_KEY } from "./consent";
-import { NovaConsentBanner } from "./nova-consent-banner";
+import {
+  createNovaConsent,
+  defaultNovaConsentCategories,
+  grantedNovaConsentCategories,
+  NOVA_CONSENT_CHANGED_EVENT,
+  NOVA_CONSENT_OPEN_PREFERENCES_EVENT,
+  NOVA_CONSENT_READY_EVENT,
+  NOVA_CONSENT_STORAGE_KEY
+} from "./consent";
+import { NovaConsentBanner, type NovaCookieDeclaration } from "./nova-consent-banner";
 
 let container: HTMLDivElement;
 let root: Root | null;
@@ -34,132 +43,168 @@ afterEach(() => {
 });
 
 describe("NovaConsentBanner", () => {
-  it("shows the settings-first banner with non-essential categories denied and emits ready", async () => {
+  it("defaults EU/regulated first visits to denied and shows the banner", async () => {
     const ready = vi.fn();
     window.addEventListener(NOVA_CONSENT_READY_EVENT, ready);
 
-    await act(async () => {
-      root!.render(<NovaConsentBanner brandName="Example" />);
-    });
-    await flushMicrotasks();
+    await renderBanner({ countryCode: "PL" });
 
-    expect(window.NovaConsent?.categories).toEqual({
-      necessary: true,
-      analytics: false,
-      marketing: false,
-      preferences: false
+    expect(window.NovaConsent?.basis).toBe("default_deny");
+    expect(window.NovaConsent?.region).toEqual({
+      countryCode: "PL",
+      classification: "regulated"
     });
+    expect(window.NovaConsent?.categories).toEqual(defaultNovaConsentCategories);
+    expect(window.localStorage.getItem(NOVA_CONSENT_STORAGE_KEY)).toBeNull();
+    expect(container.textContent).toContain("This website uses cookies");
+    expect(container.textContent).toContain("Allow all");
+    expect(container.textContent).toContain("Cookie settings");
     expect(ready).toHaveBeenCalledTimes(1);
-    expect(container.textContent).toContain("Accept All Cookies");
-    expect(container.textContent).toContain("Cookie Settings");
-    expect(container.textContent).toContain("Cookie policy");
-    expect(container.textContent).not.toContain("Reject All");
   });
 
-  it("opens settings without storing consent", async () => {
+  it("treats unknown regions as strict default-deny and shows the banner", async () => {
     await renderBanner();
-    clickButton("Cookie Settings");
+
+    expect(window.NovaConsent?.basis).toBe("default_deny");
+    expect(window.NovaConsent?.region.classification).toBe("unknown");
+    expect(window.NovaConsent?.categories.analytics).toBe(false);
+    expect(container.textContent).toContain("This website uses cookies");
+  });
+
+  it("auto-grants non-regulated first visits, stores regional consent, and shows no banner", async () => {
+    await renderBanner({ countryCode: "US" });
+
+    expect(window.NovaConsent?.basis).toBe("regional_default");
+    expect(window.NovaConsent?.region).toEqual({
+      countryCode: "US",
+      classification: "non_regulated"
+    });
+    expect(window.NovaConsent?.categories).toEqual(grantedNovaConsentCategories);
+    expect(container.textContent).not.toContain("This website uses cookies");
+
+    const stored = JSON.parse(window.localStorage.getItem(NOVA_CONSENT_STORAGE_KEY) ?? "{}");
+    expect(stored.basis).toBe("regional_default");
+    expect(stored.categories).toEqual(grantedNovaConsentCategories);
+  });
+
+  it("keeps a stored explicit choice instead of replacing it with a regional default", async () => {
+    const stored = createNovaConsent(defaultNovaConsentCategories, {
+      basis: "user_choice",
+      countryCode: "PL"
+    });
+    window.localStorage.setItem(NOVA_CONSENT_STORAGE_KEY, JSON.stringify(stored));
+
+    await renderBanner({ countryCode: "US" });
+
+    expect(window.NovaConsent?.basis).toBe("user_choice");
+    expect(window.NovaConsent?.region.countryCode).toBe("PL");
+    expect(window.NovaConsent?.categories.analytics).toBe(false);
+    expect(container.textContent).toContain("Cookie preferences");
+    expect(container.textContent).not.toContain("This website uses cookies");
+  });
+
+  it("opens settings with optional toggles enabled by default without storing consent", async () => {
+    await renderBanner({ countryCode: "DE" });
+    clickButton("Cookie settings");
 
     expect(window.localStorage.getItem(NOVA_CONSENT_STORAGE_KEY)).toBeNull();
-    expect(container.textContent).toContain("Privacy Preference Centre");
-    expect(container.textContent).toContain("Reject All");
-    expect(container.textContent).toContain("Confirm My Choices");
+    expect(container.textContent).toContain("Consent");
+    expect(container.textContent).toContain("Details");
+    expect(container.textContent).toContain("About");
+    expect(switchControl("Analytics").getAttribute("aria-checked")).toBe("true");
+    expect(switchControl("Marketing").getAttribute("aria-checked")).toBe("true");
+    expect(switchControl("Preferences").getAttribute("aria-checked")).toBe("true");
+    expect(container.textContent).toContain("Deny");
+    expect(container.textContent).toContain("Allow selection");
   });
 
-  it("stores reject-all preferences from settings and emits changed", async () => {
+  it("stores partial choices from settings", async () => {
+    await renderBanner({ countryCode: "DE" });
+    clickButton("Cookie settings");
+    clickSwitch("Analytics");
+    clickButton("Allow selection");
+
+    const stored = JSON.parse(window.localStorage.getItem(NOVA_CONSENT_STORAGE_KEY) ?? "{}");
+    expect(stored.basis).toBe("user_choice");
+    expect(stored.categories.analytics).toBe(false);
+    expect(stored.categories.marketing).toBe(true);
+    expect(stored.categories.preferences).toBe(true);
+  });
+
+  it("supports withdrawal after regional auto-grant", async () => {
     const changed = vi.fn();
     window.addEventListener(NOVA_CONSENT_CHANGED_EVENT, changed);
 
-    await renderBanner();
-    clickButton("Cookie Settings");
-    clickButton("Reject All");
-
-    const stored = JSON.parse(window.localStorage.getItem(NOVA_CONSENT_STORAGE_KEY) ?? "{}");
-    expect(stored.categories.analytics).toBe(false);
-    expect(stored.categories.marketing).toBe(false);
-    expect(stored.categories.preferences).toBe(false);
-    expect(changed).toHaveBeenCalledTimes(1);
-    expect(container.textContent).toContain("Cookie preferences");
-  });
-
-  it("stores accept-all preferences", async () => {
-    await renderBanner();
-    clickButton("Accept All Cookies");
-
-    const stored = JSON.parse(window.localStorage.getItem(NOVA_CONSENT_STORAGE_KEY) ?? "{}");
-    expect(stored.categories).toEqual({
-      necessary: true,
-      analytics: true,
-      marketing: true,
-      preferences: true
-    });
-    expect(window.NovaConsent?.categories.analytics).toBe(true);
-  });
-
-  it("reopens preferences from the global event and saves partial choices", async () => {
-    await renderBanner();
-    clickButton("Accept All Cookies");
+    await renderBanner({ countryCode: "US" });
 
     act(() => {
       window.dispatchEvent(new CustomEvent(NOVA_CONSENT_OPEN_PREFERENCES_EVENT));
     });
-
-    expect(container.textContent).toContain("Privacy Preference Centre");
-
-    const analytics = checkbox("Analytics");
-    act(() => {
-      analytics.click();
-    });
-    const marketing = checkbox("Marketing");
-    act(() => {
-      marketing.click();
-    });
-    const preferences = checkbox("Preferences");
-    act(() => {
-      preferences.click();
-    });
-    clickButton("Confirm My Choices");
+    clickButton("Deny");
 
     const stored = JSON.parse(window.localStorage.getItem(NOVA_CONSENT_STORAGE_KEY) ?? "{}");
-    expect(stored.categories.analytics).toBe(false);
-    expect(stored.categories.marketing).toBe(false);
-    expect(stored.categories.preferences).toBe(false);
+    expect(stored.basis).toBe("user_choice");
+    expect(stored.categories).toEqual(defaultNovaConsentCategories);
+    expect(window.NovaConsent?.categories.analytics).toBe(false);
+    expect(changed).toHaveBeenCalledTimes(1);
   });
 
-  it("stores partial choices from settings", async () => {
-    await renderBanner();
-    clickButton("Cookie Settings");
+  it("renders cookie and vendor declarations with category counts", async () => {
+    const declarations: NovaCookieDeclaration[] = [
+      {
+        category: "analytics",
+        name: "_ph_id",
+        vendor: "PostHog",
+        purpose: "Anonymous product analytics.",
+        duration: "1 year"
+      },
+      {
+        category: "marketing",
+        name: "_gcl_au",
+        vendor: "Google",
+        purpose: "Ad conversion measurement.",
+        duration: "90 days"
+      }
+    ];
 
-    const analytics = checkbox("Analytics");
-    act(() => {
-      analytics.click();
+    await renderBanner({
+      countryCode: "FR",
+      cookieDeclarations: declarations,
+      cookieDeclarationLastUpdated: "14/06/2026"
     });
-    clickButton("Confirm My Choices");
+    clickButton("Show details");
 
-    const stored = JSON.parse(window.localStorage.getItem(NOVA_CONSENT_STORAGE_KEY) ?? "{}");
-    expect(stored.categories.analytics).toBe(true);
-    expect(stored.categories.marketing).toBe(false);
-    expect(stored.categories.preferences).toBe(false);
+    expect(container.textContent).toContain("PostHog");
+    expect(container.textContent).toContain("_ph_id");
+    expect(container.textContent).toContain("Google");
+    expect(container.textContent).toContain("Cookie declaration last updated on 14/06/2026");
   });
 });
 
-async function renderBanner() {
+async function renderBanner(props: ComponentProps<typeof NovaConsentBanner> = {}) {
   await act(async () => {
-    root!.render(<NovaConsentBanner brandName="Example" />);
+    root!.render(<NovaConsentBanner brandName="Example" {...props} />);
   });
   await flushMicrotasks();
 }
 
 function clickButton(label: string) {
-  const button = Array.from(container.querySelectorAll("button")).find((candidate) => candidate.textContent === label);
+  const button = Array.from(container.querySelectorAll("button")).find((candidate) => {
+    const textContent = candidate.textContent?.trim();
+    return textContent === label || textContent?.startsWith(label);
+  });
   if (!button) throw new Error(`Button not found: ${label}`);
   act(() => button.click());
 }
 
-function checkbox(label: string) {
-  const control = Array.from(container.querySelectorAll("label")).find((candidate) => candidate.textContent?.includes(label))?.querySelector("input");
-  if (!control) throw new Error(`Checkbox not found: ${label}`);
+function switchControl(label: string) {
+  const control = container.querySelector(`button[role="switch"][aria-label="${label} cookies"]`);
+  if (!(control instanceof HTMLButtonElement)) throw new Error(`Switch not found: ${label}`);
   return control;
+}
+
+function clickSwitch(label: string) {
+  act(() => switchControl(label).click());
 }
 
 async function flushMicrotasks() {
