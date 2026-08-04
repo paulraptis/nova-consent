@@ -72,6 +72,7 @@ export {
   NovaConsentBanner,
   type NovaConsentBannerProps,
   type NovaConsentClassNames,
+  type NovaConsentLocale,
   type NovaConsentPolicyLink,
   type NovaCookieDeclaration,
   type NovaCookieDeclarationCategory

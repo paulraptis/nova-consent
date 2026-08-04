@@ -5,6 +5,7 @@ import type {
 } from "./consent";
 import type {
   NovaConsentPolicyLink,
+  NovaConsentLocale,
   NovaCookieDeclaration
 } from "./nova-consent-banner";
 
@@ -101,11 +102,14 @@ export function manifestUsesGoogleAdProducts(manifest: Pick<NovaCookiesManifest,
   return manifest.googleProducts.some((product) => googleAdProducts.has(product));
 }
 
-export function createNovaPolicyLinksFromManifest(manifest: Pick<NovaCookiesManifest, "policyUrls">): NovaConsentPolicyLink[] {
+export function createNovaPolicyLinksFromManifest(manifest: Pick<NovaCookiesManifest, "policyUrls">, locale: NovaConsentLocale = "en"): NovaConsentPolicyLink[] {
+  const labels = locale === "pl"
+    ? { cookie: "Polityka cookies", privacy: "Polityka prywatności", terms: "Regulamin" }
+    : { cookie: "Cookie policy", privacy: "Privacy policy", terms: "Terms" };
   const links: NovaConsentPolicyLink[] = [];
-  if (manifest.policyUrls.cookie) links.push({ label: "Cookie policy", href: manifest.policyUrls.cookie });
-  if (manifest.policyUrls.privacy) links.push({ label: "Privacy policy", href: manifest.policyUrls.privacy });
-  if (manifest.policyUrls.terms) links.push({ label: "Terms", href: manifest.policyUrls.terms });
+  if (manifest.policyUrls.cookie) links.push({ label: labels.cookie, href: manifest.policyUrls.cookie });
+  if (manifest.policyUrls.privacy) links.push({ label: labels.privacy, href: manifest.policyUrls.privacy });
+  if (manifest.policyUrls.terms) links.push({ label: labels.terms, href: manifest.policyUrls.terms });
   return links;
 }
 

@@ -1,5 +1,5 @@
 import type { NovaConsentCategoryName, NovaConsentCmpMode, NovaConsentRegionPolicy } from "./consent";
-import type { NovaConsentPolicyLink, NovaCookieDeclaration } from "./nova-consent-banner";
+import type { NovaConsentPolicyLink, NovaConsentLocale, NovaCookieDeclaration } from "./nova-consent-banner";
 export type NovaGoogleProduct = "gtm" | "ga4" | "google_ads" | "adsense" | "ad_manager" | "admob" | "other_google";
 export type NovaCertifiedCmpProvider = "google_privacy_messaging" | "external_certified_tcf";
 export type NovaConsentQaStatus = "draft" | "blocked" | "ready_for_review" | "approved";
@@ -70,7 +70,7 @@ export type NovaCookiesManifest = {
 };
 export declare function manifestUsesGooglePublisherAds(manifest: Pick<NovaCookiesManifest, "googleProducts">): boolean;
 export declare function manifestUsesGoogleAdProducts(manifest: Pick<NovaCookiesManifest, "googleProducts">): boolean;
-export declare function createNovaPolicyLinksFromManifest(manifest: Pick<NovaCookiesManifest, "policyUrls">): NovaConsentPolicyLink[];
+export declare function createNovaPolicyLinksFromManifest(manifest: Pick<NovaCookiesManifest, "policyUrls">, locale?: NovaConsentLocale): NovaConsentPolicyLink[];
 export declare function createNovaAdTechDisclosure(manifest: NovaCookiesManifest): {
     siteId: string;
     domain: string;

@@ -98,6 +98,10 @@ describe("Nova Cookies manifest", () => {
       { label: "Cookie policy", href: "/legal/cookies" },
       { label: "Privacy policy", href: "/legal/privacy" }
     ]);
+    expect(createNovaPolicyLinksFromManifest(baseManifest, "pl")).toEqual([
+      { label: "Polityka cookies", href: "/legal/cookies" },
+      { label: "Polityka prywatności", href: "/legal/privacy" }
+    ]);
     expect(createNovaAdTechDisclosure(baseManifest)).toMatchObject({
       siteId: "example",
       domain: "example.com",

@@ -13,7 +13,7 @@ export function ConsentAndAnalytics({ enabled = true, posthogToken, posthogHost,
     const regionPolicy = regionPolicyProp ?? manifest?.regionPolicy ?? getDefaultNovaConsentRegionPolicy(cmpMode);
     const tcfCmpMode = getTcfCmpMode(cmpMode);
     const suppressInitialBanner = suppressInitialBannerProp ?? Boolean(tcfCmpMode);
-    const manifestPolicyLinks = manifest ? createNovaPolicyLinksFromManifest(manifest) : undefined;
+    const manifestPolicyLinks = manifest ? createNovaPolicyLinksFromManifest(manifest, bannerProps.locale) : undefined;
     return (_jsxs(_Fragment, { children: [_jsx(NovaConsentBanner, { ...bannerProps, cmpMode: cmpMode, regionPolicy: regionPolicy, suppressInitialBanner: suppressInitialBanner, bannerCopy: bannerCopy ?? manifest?.copy.bannerCopy, preferencesCopy: preferencesCopy ?? manifest?.copy.preferencesCopy, aboutCopy: aboutCopy ?? manifest?.copy.aboutCopy, title: title ?? manifest?.copy.bannerTitle, policyLinks: policyLinks ?? manifestPolicyLinks, cookieDeclarations: cookieDeclarations ?? manifest?.cookieDeclarations, cookieDeclarationLastUpdated: cookieDeclarationLastUpdated ?? manifest?.cookieDeclarationLastUpdated }), _jsx(GoogleConsentModeBridge, { enabled: googleConsentModeEnabled, options: googleConsentModeOptions }), tcfCmpMode ? _jsx(NovaTcfBridge, { cmpMode: tcfCmpMode, enabled: tcfBridgeEnabled ?? true }) : null, _jsx(PostHogConsentBridge, { token: posthogToken, host: posthogHost, capturePageview: capturePageview })] }));
 }
 function getTcfCmpMode(cmpMode) {

@@ -35,6 +35,8 @@ export function ConsentLayer({ countryCode }: { countryCode?: string }) {
       enabled={process.env.NEXT_PUBLIC_NOVA_CONSENT_ENABLED === "1"}
       brandName="Example"
       countryCode={countryCode}
+      locale="pl"
+      showCookieDeclarations={false}
       googleConsentModeEnabled={Boolean(process.env.NEXT_PUBLIC_GTM_ID || process.env.NEXT_PUBLIC_GA_MEASUREMENT_ID)}
       posthogToken={process.env.NEXT_PUBLIC_POSTHOG_KEY}
       posthogHost={process.env.NEXT_PUBLIC_POSTHOG_HOST}
@@ -56,6 +58,8 @@ export function googleConsentModeDefaultScript(countryCode?: string) {
   return createGoogleConsentModeDefaultScript(countryCode);
 }
 ```
+
+Set `locale="pl"` to localize the complete consent and settings interface, including accessibility labels and manifest policy links. Set `showCookieDeclarations={false}` when the public settings view should explain consent categories without displaying technical cookie names; the manifest remains the compliance source of truth.
 
 Place the output of `createGoogleConsentModeDefaultScript(countryCode)` before any GTM, GA4, Google Ads, or other Google tag loader when Google tags are used. The helper defaults to the advertiser-tag `eea_only` posture; pass `{ regionPolicy: "eea_uk_ch" }` only when the site's approved legal policy requires stricter UK/Switzerland defaults.
 

@@ -179,6 +179,38 @@ describe("NovaConsentBanner", () => {
     expect(container.textContent).toContain("Google");
     expect(container.textContent).toContain("Cookie declaration last updated on 14/06/2026");
   });
+
+  it("localizes settings and can hide technical cookie declarations", async () => {
+    const declarations: NovaCookieDeclaration[] = [
+      {
+        category: "necessary",
+        name: "__session",
+        vendor: "Example Auth",
+        purpose: "Secure sign-in.",
+        duration: "Session"
+      }
+    ];
+
+    await renderBanner({
+      countryCode: "PL",
+      locale: "pl",
+      settingsButtonLabel: "Ustawienia cookies",
+      showCookieDeclarations: false,
+      cookieDeclarations: declarations
+    });
+    clickButton("Ustawienia cookies");
+
+    expect(container.textContent).toContain("Zgoda");
+    expect(container.textContent).toContain("Szczegóły");
+    expect(container.textContent).toContain("Informacje");
+    expect(container.textContent).toContain("Niezbędne");
+    expect(container.textContent).toContain("Analityczne");
+    expect(container.textContent).not.toContain("Necessary");
+    expect(container.textContent).not.toContain("__session");
+    expect(container.textContent).not.toContain("Example Auth");
+    expect(container.querySelector('[aria-label="Ustawienia plików cookies"]')).not.toBeNull();
+    expect(container.querySelector('[aria-label="Analityczne cookies"]')).not.toBeNull();
+  });
 });
 
 async function renderBanner(props: ComponentProps<typeof NovaConsentBanner> = {}) {

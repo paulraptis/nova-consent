@@ -51,7 +51,7 @@ export function ConsentAndAnalytics({
   const regionPolicy = regionPolicyProp ?? manifest?.regionPolicy ?? getDefaultNovaConsentRegionPolicy(cmpMode);
   const tcfCmpMode = getTcfCmpMode(cmpMode);
   const suppressInitialBanner = suppressInitialBannerProp ?? Boolean(tcfCmpMode);
-  const manifestPolicyLinks = manifest ? createNovaPolicyLinksFromManifest(manifest) : undefined;
+  const manifestPolicyLinks = manifest ? createNovaPolicyLinksFromManifest(manifest, bannerProps.locale) : undefined;
 
   return (
     <>

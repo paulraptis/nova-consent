@@ -6,14 +6,17 @@ export function manifestUsesGooglePublisherAds(manifest) {
 export function manifestUsesGoogleAdProducts(manifest) {
     return manifest.googleProducts.some((product) => googleAdProducts.has(product));
 }
-export function createNovaPolicyLinksFromManifest(manifest) {
+export function createNovaPolicyLinksFromManifest(manifest, locale = "en") {
+    const labels = locale === "pl"
+        ? { cookie: "Polityka cookies", privacy: "Polityka prywatności", terms: "Regulamin" }
+        : { cookie: "Cookie policy", privacy: "Privacy policy", terms: "Terms" };
     const links = [];
     if (manifest.policyUrls.cookie)
-        links.push({ label: "Cookie policy", href: manifest.policyUrls.cookie });
+        links.push({ label: labels.cookie, href: manifest.policyUrls.cookie });
     if (manifest.policyUrls.privacy)
-        links.push({ label: "Privacy policy", href: manifest.policyUrls.privacy });
+        links.push({ label: labels.privacy, href: manifest.policyUrls.privacy });
     if (manifest.policyUrls.terms)
-        links.push({ label: "Terms", href: manifest.policyUrls.terms });
+        links.push({ label: labels.terms, href: manifest.policyUrls.terms });
     return links;
 }
 export function createNovaAdTechDisclosure(manifest) {

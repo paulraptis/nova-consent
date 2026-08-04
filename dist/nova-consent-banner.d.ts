@@ -14,6 +14,7 @@ export type NovaCookieDeclaration = {
     domain?: string;
     type?: string;
 };
+export type NovaConsentLocale = "en" | "pl";
 export type NovaConsentBannerProps = {
     brandName?: string;
     cmpMode?: NovaConsentCmpMode;
@@ -35,8 +36,10 @@ export type NovaConsentBannerProps = {
     acceptAllLabel?: string;
     rejectAllLabel?: string;
     saveLabel?: string;
+    locale?: NovaConsentLocale;
+    showCookieDeclarations?: boolean;
     suppressInitialBanner?: boolean;
     classNames?: NovaConsentClassNames;
 };
-export declare function NovaConsentBanner({ brandName, cmpMode, countryCode, regionPolicy, privacyCopy, bannerCopy, preferencesCopy, aboutCopy, policyLinks, cookieDeclarations, cookieDeclarationLastUpdated, storageKey, showPreferencesButton, preferencesButtonLabel, settingsButtonLabel, showDetailsLabel, title, acceptAllLabel, rejectAllLabel, saveLabel, suppressInitialBanner, classNames }: NovaConsentBannerProps): import("react").JSX.Element;
+export declare function NovaConsentBanner({ brandName, cmpMode, countryCode, regionPolicy, privacyCopy, bannerCopy, preferencesCopy, aboutCopy, policyLinks, cookieDeclarations, cookieDeclarationLastUpdated, storageKey, showPreferencesButton, preferencesButtonLabel, settingsButtonLabel, showDetailsLabel, title, acceptAllLabel, rejectAllLabel, saveLabel, locale, showCookieDeclarations, suppressInitialBanner, classNames }: NovaConsentBannerProps): import("react").JSX.Element;
 //# sourceMappingURL=nova-consent-banner.d.ts.map

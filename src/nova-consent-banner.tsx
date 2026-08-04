@@ -66,6 +66,8 @@ export type NovaCookieDeclaration = {
   type?: string;
 };
 
+export type NovaConsentLocale = "en" | "pl";
+
 export type NovaConsentBannerProps = {
   brandName?: string;
   cmpMode?: NovaConsentCmpMode;
@@ -87,6 +89,8 @@ export type NovaConsentBannerProps = {
   acceptAllLabel?: string;
   rejectAllLabel?: string;
   saveLabel?: string;
+  locale?: NovaConsentLocale;
+  showCookieDeclarations?: boolean;
   suppressInitialBanner?: boolean;
   classNames?: NovaConsentClassNames;
 };
@@ -108,13 +112,15 @@ export function NovaConsentBanner({
   cookieDeclarationLastUpdated,
   storageKey = NOVA_CONSENT_STORAGE_KEY,
   showPreferencesButton = true,
-  preferencesButtonLabel = "Cookie preferences",
-  settingsButtonLabel = "Cookie settings",
-  showDetailsLabel = "Show details",
-  title = "This website uses cookies",
-  acceptAllLabel = "Allow all",
-  rejectAllLabel = "Deny",
-  saveLabel = "Allow selection",
+  preferencesButtonLabel,
+  settingsButtonLabel,
+  showDetailsLabel,
+  title,
+  acceptAllLabel,
+  rejectAllLabel,
+  saveLabel,
+  locale = "en",
+  showCookieDeclarations = true,
   suppressInitialBanner = false,
   classNames = {}
 }: NovaConsentBannerProps) {
@@ -199,40 +205,48 @@ export function NovaConsentBanner({
   }
 
   const hasStoredChoice = Boolean(consent);
-  const bannerMessage = bannerCopy ?? defaultBannerCopy;
-  const preferencesMessage = preferencesCopy ?? privacyCopy ?? defaultPreferencesCopy(brandName);
-  const aboutMessage = aboutCopy ?? defaultAboutCopy(brandName, region);
+  const copy = localizedCopy[locale];
+  const resolvedPreferencesButtonLabel = preferencesButtonLabel ?? copy.defaults.preferencesButtonLabel;
+  const resolvedSettingsButtonLabel = settingsButtonLabel ?? copy.defaults.settingsButtonLabel;
+  const resolvedShowDetailsLabel = showDetailsLabel ?? copy.defaults.showDetailsLabel;
+  const resolvedTitle = title ?? copy.defaults.title;
+  const resolvedAcceptAllLabel = acceptAllLabel ?? copy.defaults.acceptAllLabel;
+  const resolvedRejectAllLabel = rejectAllLabel ?? copy.defaults.rejectAllLabel;
+  const resolvedSaveLabel = saveLabel ?? copy.defaults.saveLabel;
+  const bannerMessage = bannerCopy ?? copy.defaults.bannerCopy;
+  const preferencesMessage = preferencesCopy ?? privacyCopy ?? copy.defaults.preferencesCopy(brandName);
+  const aboutMessage = aboutCopy ?? copy.defaults.aboutCopy(brandName, region);
 
   return (
     <>
       {showPreferencesButton && hasStoredChoice ? (
         <button type="button" onClick={() => openSettings("details")} className={classNames.preferencesButton} style={classNames.preferencesButton ? undefined : styles.preferencesButton}>
-          {preferencesButtonLabel}
+          {resolvedPreferencesButtonLabel}
         </button>
       ) : null}
 
       {openView === "banner" ? (
-        <div className={classNames.bannerPanel} style={classNames.bannerPanel ? undefined : styles.bannerPanel} role="dialog" aria-modal="false" aria-label="Cookie consent">
+        <div className={classNames.bannerPanel} style={classNames.bannerPanel ? undefined : styles.bannerPanel} role="dialog" aria-modal="false" aria-label={copy.bannerAriaLabel}>
           <div className={classNames.bannerLayout} style={classNames.bannerLayout ? undefined : styles.bannerLayout}>
             <div>
-              <h2 className={classNames.bannerTitle} style={classNames.bannerTitle ? undefined : styles.bannerTitle}>{title}</h2>
+              <h2 className={classNames.bannerTitle} style={classNames.bannerTitle ? undefined : styles.bannerTitle}>{resolvedTitle}</h2>
               <p className={classNames.bannerCopy} style={classNames.bannerCopy ? undefined : styles.bannerCopy}>
-                {bannerMessage} You can manage your preferences in{" "}
+                {bannerMessage} {copy.managePreferencesPrefix}{" "}
                 <button type="button" onClick={() => openSettings("details")} style={styles.inlineButton}>
-                  {settingsButtonLabel}
-                </button>.
+                  {resolvedSettingsButtonLabel}
+                </button>{copy.managePreferencesSuffix}
               </p>
               <button type="button" onClick={() => openSettings("details")} className={classNames.detailsButton} style={classNames.detailsButton ? undefined : styles.detailsButton}>
-                {showDetailsLabel}
+                {resolvedShowDetailsLabel}
                 <span style={styles.detailsArrow}>›</span>
               </button>
             </div>
             <div className={classNames.bannerActions} style={classNames.bannerActions ? undefined : styles.bannerActions}>
               <button type="button" onClick={() => save(grantedNovaConsentCategories)} className={classNames.primaryButton} style={classNames.primaryButton ? undefined : styles.primaryButton}>
-                {acceptAllLabel}
+                {resolvedAcceptAllLabel}
               </button>
               <button type="button" onClick={() => openSettings("details")} className={classNames.secondaryButton} style={classNames.secondaryButton ? undefined : styles.secondaryButton}>
-                {settingsButtonLabel}
+                {resolvedSettingsButtonLabel}
               </button>
             </div>
           </div>
@@ -240,19 +254,19 @@ export function NovaConsentBanner({
       ) : null}
 
       {openView === "settings" ? (
-        <div className={classNames.modal} style={classNames.modal ? undefined : styles.modal} role="dialog" aria-modal="true" aria-label="Cookie settings">
+        <div className={classNames.modal} style={classNames.modal ? undefined : styles.modal} role="dialog" aria-modal="true" aria-label={copy.settingsAriaLabel}>
           <div className={classNames.modalHeader} style={classNames.modalHeader ? undefined : styles.modalHeader}>
-            <Tabs activeTab={activeTab} classNames={classNames} onChange={setActiveTab} />
+            <Tabs activeTab={activeTab} classNames={classNames} copy={copy} onChange={setActiveTab} />
           </div>
 
           <div className={classNames.tabPanel} style={classNames.tabPanel ? undefined : styles.tabPanel}>
             {activeTab === "consent" ? (
               <section>
-                <h2 style={styles.modalTitle}>{title}</h2>
+                <h2 style={styles.modalTitle}>{resolvedTitle}</h2>
                 <p style={styles.copy}>{preferencesMessage}</p>
                 <div style={styles.consentSummary}>
-                  <span>Current region basis</span>
-                  <strong>{region.classification.replace("_", " ")}</strong>
+                  <span>{copy.regionBasisLabel}</span>
+                  <strong>{copy.regionClassifications[region.classification]}</strong>
                 </div>
               </section>
             ) : null}
@@ -264,31 +278,35 @@ export function NovaConsentBanner({
                   declarationCounts={declarationCounts}
                   draft={draft}
                   classNames={classNames}
+                  copy={copy}
+                  showCookieDeclarations={showCookieDeclarations}
                   onDraftChange={setDraft}
                 />
-                <CookieDeclarationList declarations={cookieDeclarations} lastUpdated={cookieDeclarationLastUpdated} classNames={classNames} />
+                {showCookieDeclarations ? (
+                  <CookieDeclarationList declarations={cookieDeclarations} lastUpdated={cookieDeclarationLastUpdated} classNames={classNames} copy={copy} />
+                ) : null}
               </section>
             ) : null}
 
             {activeTab === "about" ? (
               <section>
-                <h2 style={styles.modalTitle}>About cookies</h2>
+                <h2 style={styles.modalTitle}>{copy.aboutTitle}</h2>
                 <p style={styles.copy}>{aboutMessage}</p>
                 {policyLinks.length > 0 ? <PolicyLinks links={policyLinks} classNames={classNames} /> : null}
-                {cookieDeclarationLastUpdated ? <p style={styles.lastUpdated}>Cookie declaration last updated on {cookieDeclarationLastUpdated}.</p> : null}
+                {cookieDeclarationLastUpdated && showCookieDeclarations ? <p style={styles.lastUpdated}>{copy.declarationLastUpdated(cookieDeclarationLastUpdated)}</p> : null}
               </section>
             ) : null}
           </div>
 
           <div className={classNames.actions} style={classNames.actions ? undefined : styles.actions}>
             <button type="button" onClick={() => save(defaultNovaConsentCategories)} className={classNames.secondaryButton} style={classNames.secondaryButton ? undefined : styles.actionButton}>
-              {rejectAllLabel}
+              {resolvedRejectAllLabel}
             </button>
             <button type="button" onClick={() => save({ ...draft, necessary: true })} className={classNames.primaryButton} style={classNames.primaryButton ? undefined : styles.actionButtonPrimary}>
-              {saveLabel}
+              {resolvedSaveLabel}
             </button>
             <button type="button" onClick={() => save(grantedNovaConsentCategories)} className={classNames.primaryButton} style={classNames.primaryButton ? undefined : styles.actionButtonPrimary}>
-              {acceptAllLabel}
+              {resolvedAcceptAllLabel}
             </button>
           </div>
         </div>
@@ -297,15 +315,15 @@ export function NovaConsentBanner({
   );
 }
 
-function Tabs({ activeTab, classNames, onChange }: { activeTab: SettingsTab; classNames: NovaConsentClassNames; onChange: (tab: SettingsTab) => void }) {
+function Tabs({ activeTab, classNames, copy, onChange }: { activeTab: SettingsTab; classNames: NovaConsentClassNames; copy: NovaConsentLocalizedCopy; onChange: (tab: SettingsTab) => void }) {
   const tabs: Array<{ id: SettingsTab; label: string }> = [
-    { id: "consent", label: "Consent" },
-    { id: "details", label: "Details" },
-    { id: "about", label: "About" }
+    { id: "consent", label: copy.tabs.consent },
+    { id: "details", label: copy.tabs.details },
+    { id: "about", label: copy.tabs.about }
   ];
 
   return (
-    <div className={classNames.tabs} style={classNames.tabs ? undefined : styles.tabs} role="tablist" aria-label="Cookie settings sections">
+    <div className={classNames.tabs} style={classNames.tabs ? undefined : styles.tabs} role="tablist" aria-label={copy.tabsAriaLabel}>
       {tabs.map((tab) => (
         <button
           key={tab.id}
@@ -331,17 +349,21 @@ function CategoryRows({
   declarationCounts,
   draft,
   classNames,
+  copy,
+  showCookieDeclarations,
   onDraftChange
 }: {
   declarations: NovaCookieDeclaration[];
   declarationCounts: Record<NovaCookieDeclarationCategory, number>;
   draft: NovaConsentCategories;
   classNames: NovaConsentClassNames;
+  copy: NovaConsentLocalizedCopy;
+  showCookieDeclarations: boolean;
   onDraftChange: (draft: NovaConsentCategories) => void;
 }) {
   return (
     <div className={classNames.categoryList} style={classNames.categoryList ? undefined : styles.categoryList}>
-      {categoryDefinitions.map((definition) => {
+      {copy.categories.map((definition) => {
         const categoryDeclarations = declarations.filter((declaration) => declaration.category === definition.id);
         const checked = definition.id === "necessary" ? true : draft[definition.id];
 
@@ -352,7 +374,7 @@ function CategoryRows({
                 <span style={styles.chevron}>⌄</span>
                 <h3 style={styles.categoryTitle}>
                   {definition.label}
-                  <span className={classNames.categoryBadge} style={classNames.categoryBadge ? undefined : styles.categoryBadge}>{declarationCounts[definition.id] ?? 0}</span>
+                  {showCookieDeclarations ? <span className={classNames.categoryBadge} style={classNames.categoryBadge ? undefined : styles.categoryBadge}>{declarationCounts[definition.id] ?? 0}</span> : null}
                 </h3>
               </div>
               <Switch
@@ -370,7 +392,7 @@ function CategoryRows({
               />
             </div>
             <p style={styles.categoryCopy}>{definition.copy}</p>
-            {categoryDeclarations.length > 0 ? (
+            {showCookieDeclarations && categoryDeclarations.length > 0 ? (
               <div style={styles.inlineDeclarations}>
                 {categoryDeclarations.map((declaration) => (
                   <span key={`${declaration.vendor}:${declaration.name}`} style={styles.inlineDeclaration}>
@@ -404,18 +426,18 @@ function Switch({ checked, disabled, label, className, onChange }: { checked: bo
     >
       <span style={{
         ...styles.switchKnob,
-        transform: checked ? "translateX(25px)" : "translateX(0)"
+        transform: checked ? "translateX(32px)" : "translateX(0)"
       }} />
     </button>
   );
 }
 
-function CookieDeclarationList({ declarations, lastUpdated, classNames }: { declarations: NovaCookieDeclaration[]; lastUpdated?: string; classNames: NovaConsentClassNames }) {
+function CookieDeclarationList({ declarations, lastUpdated, classNames, copy }: { declarations: NovaCookieDeclaration[]; lastUpdated?: string; classNames: NovaConsentClassNames; copy: NovaConsentLocalizedCopy }) {
   if (declarations.length === 0) {
     return (
       <div className={classNames.declarationList} style={classNames.declarationList ? undefined : styles.declarationList}>
-        <p style={styles.copy}>No non-essential cookie or vendor declaration has been provided for this site yet.</p>
-        {lastUpdated ? <p style={styles.lastUpdated}>Cookie declaration last updated on {lastUpdated}.</p> : null}
+        <p style={styles.copy}>{copy.noDeclarations}</p>
+        {lastUpdated ? <p style={styles.lastUpdated}>{copy.declarationLastUpdated(lastUpdated)}</p> : null}
       </div>
     );
   }
@@ -427,10 +449,10 @@ function CookieDeclarationList({ declarations, lastUpdated, classNames }: { decl
           <strong>{declaration.name}</strong>
           <span>{declaration.vendor}</span>
           <p>{declaration.purpose}</p>
-          <small>{declaration.category} · {declaration.duration}{declaration.domain ? ` · ${declaration.domain}` : ""}{declaration.type ? ` · ${declaration.type}` : ""}</small>
+          <small>{copy.declarationCategories[declaration.category]} · {declaration.duration}{declaration.domain ? ` · ${declaration.domain}` : ""}{declaration.type ? ` · ${declaration.type}` : ""}</small>
         </article>
       ))}
-      {lastUpdated ? <p style={styles.lastUpdated}>Cookie declaration last updated on {lastUpdated}.</p> : null}
+      {lastUpdated ? <p style={styles.lastUpdated}>{copy.declarationLastUpdated(lastUpdated)}</p> : null}
     </div>
   );
 }
@@ -463,18 +485,44 @@ function countDeclarations(declarations: NovaCookieDeclaration[]) {
   });
 }
 
-const defaultBannerCopy = "We use cookies to enhance your experience on our website, analyze site traffic, and personalize content and ads. By clicking \"Allow all\", you consent to our use of cookies.";
-
 const defaultPolicyLinks: NovaConsentPolicyLink[] = [
   { label: "Cookie policy", href: "/legal/cookies" },
   { label: "Privacy policy", href: "/legal/privacy" }
 ];
 
-const categoryDefinitions: Array<{
-  id: NovaConsentCategoryName;
-  label: string;
-  copy: string;
-}> = [
+type NovaConsentLocalizedCopy = {
+  bannerAriaLabel: string;
+  settingsAriaLabel: string;
+  tabsAriaLabel: string;
+  managePreferencesPrefix: string;
+  managePreferencesSuffix: string;
+  defaults: {
+    preferencesButtonLabel: string;
+    settingsButtonLabel: string;
+    showDetailsLabel: string;
+    title: string;
+    acceptAllLabel: string;
+    rejectAllLabel: string;
+    saveLabel: string;
+    bannerCopy: string;
+    preferencesCopy: (brandName: string) => string;
+    aboutCopy: (brandName: string, region: NovaConsentRegion) => string;
+  };
+  tabs: Record<SettingsTab, string>;
+  regionBasisLabel: string;
+  regionClassifications: Record<NovaConsentRegion["classification"], string>;
+  aboutTitle: string;
+  noDeclarations: string;
+  declarationLastUpdated: (date: string) => string;
+  declarationCategories: Record<NovaCookieDeclarationCategory, string>;
+  categories: Array<{
+    id: NovaConsentCategoryName;
+    label: string;
+    copy: string;
+  }>;
+};
+
+const englishCategories: NovaConsentLocalizedCopy["categories"] = [
   {
     id: "necessary",
     label: "Necessary",
@@ -497,14 +545,100 @@ const categoryDefinitions: Array<{
   }
 ];
 
-function defaultPreferencesCopy(brandName: string) {
-  return `We use necessary cookies to operate ${brandName}. Optional analytics, marketing, and preference cookies can be changed at any time.`;
-}
+const polishCategories: NovaConsentLocalizedCopy["categories"] = [
+  {
+    id: "necessary",
+    label: "Niezbędne",
+    copy: "Zapewniają podstawowe działanie serwisu, w tym nawigację, bezpieczne logowanie i obsługę płatności. Bez nich strona nie może działać prawidłowo."
+  },
+  {
+    id: "preferences",
+    label: "Preferencje",
+    copy: "Pozwalają zapamiętać wybrane ustawienia, takie jak język lub sposób wyświetlania serwisu."
+  },
+  {
+    id: "analytics",
+    label: "Analityczne",
+    copy: "Pomagają nam zrozumieć, w jaki sposób odwiedzający korzystają z serwisu, abyśmy mogli poprawiać jego działanie."
+  },
+  {
+    id: "marketing",
+    label: "Marketingowe",
+    copy: "Służą do pomiaru skuteczności reklam i lepszego dopasowania komunikacji marketingowej."
+  }
+];
 
-function defaultAboutCopy(brandName: string, region: NovaConsentRegion) {
-  const regionCopy = region.countryCode ? `${region.countryCode} (${region.classification.replace("_", " ")})` : region.classification.replace("_", " ");
-  return `${brandName} uses Nova Cookies to store your consent choices and control optional vendors by category. Your current region classification is ${regionCopy}.`;
-}
+const localizedCopy: Record<NovaConsentLocale, NovaConsentLocalizedCopy> = {
+  en: {
+    bannerAriaLabel: "Cookie consent",
+    settingsAriaLabel: "Cookie settings",
+    tabsAriaLabel: "Cookie settings sections",
+    managePreferencesPrefix: "You can manage your preferences in",
+    managePreferencesSuffix: ".",
+    defaults: {
+      preferencesButtonLabel: "Cookie preferences",
+      settingsButtonLabel: "Cookie settings",
+      showDetailsLabel: "Show details",
+      title: "This website uses cookies",
+      acceptAllLabel: "Allow all",
+      rejectAllLabel: "Deny",
+      saveLabel: "Allow selection",
+      bannerCopy: "We use cookies to enhance your experience on our website, analyze site traffic, and personalize content and ads. By clicking \"Allow all\", you consent to our use of cookies.",
+      preferencesCopy: (brandName) => `We use necessary cookies to operate ${brandName}. Optional analytics, marketing, and preference cookies can be changed at any time.`,
+      aboutCopy: (brandName, region) => {
+        const regionCopy = region.countryCode ? `${region.countryCode} (${region.classification.replace("_", " ")})` : region.classification.replace("_", " ");
+        return `${brandName} uses Nova Cookies to store your consent choices and control optional vendors by category. Your current region classification is ${regionCopy}.`;
+      }
+    },
+    tabs: { consent: "Consent", details: "Details", about: "About" },
+    regionBasisLabel: "Current region basis",
+    regionClassifications: { regulated: "regulated", non_regulated: "non regulated", unknown: "unknown" },
+    aboutTitle: "About cookies",
+    noDeclarations: "No non-essential cookie or vendor declaration has been provided for this site yet.",
+    declarationLastUpdated: (date) => `Cookie declaration last updated on ${date}.`,
+    declarationCategories: {
+      necessary: "necessary",
+      preferences: "preferences",
+      analytics: "analytics",
+      marketing: "marketing",
+      unclassified: "unclassified"
+    },
+    categories: englishCategories
+  },
+  pl: {
+    bannerAriaLabel: "Zgoda na pliki cookies",
+    settingsAriaLabel: "Ustawienia plików cookies",
+    tabsAriaLabel: "Sekcje ustawień plików cookies",
+    managePreferencesPrefix: "Swoim wyborem możesz zarządzać w sekcji",
+    managePreferencesSuffix: ".",
+    defaults: {
+      preferencesButtonLabel: "Ustawienia cookies",
+      settingsButtonLabel: "Ustawienia cookies",
+      showDetailsLabel: "Pokaż szczegóły",
+      title: "Ta strona używa plików cookies",
+      acceptAllLabel: "Akceptuję wszystkie",
+      rejectAllLabel: "Odrzuć opcjonalne",
+      saveLabel: "Zapisz mój wybór",
+      bannerCopy: "Używamy plików cookies, aby zapewnić prawidłowe działanie serwisu oraz, za Twoją zgodą, analizować ruch i mierzyć skuteczność reklam.",
+      preferencesCopy: (brandName) => `Niezbędne pliki cookies umożliwiają działanie ${brandName}. Zgodę na pliki analityczne, marketingowe i preferencji możesz zmienić w każdej chwili.`,
+      aboutCopy: (brandName) => `${brandName} zapisuje Twój wybór i uruchamia opcjonalne usługi wyłącznie zgodnie z udzieloną zgodą.`
+    },
+    tabs: { consent: "Zgoda", details: "Szczegóły", about: "Informacje" },
+    regionBasisLabel: "Zasady zgody dla Twojego regionu",
+    regionClassifications: { regulated: "region regulowany", non_regulated: "region nieregulowany", unknown: "region nierozpoznany" },
+    aboutTitle: "Informacje o plikach cookies",
+    noDeclarations: "Nie zadeklarowano opcjonalnych plików cookies ani dostawców dla tej strony.",
+    declarationLastUpdated: (date) => `Wykaz plików cookies zaktualizowano ${date}.`,
+    declarationCategories: {
+      necessary: "niezbędne",
+      preferences: "preferencje",
+      analytics: "analityczne",
+      marketing: "marketingowe",
+      unclassified: "niesklasyfikowane"
+    },
+    categories: polishCategories
+  }
+};
 
 const accent = "var(--nova-cookies-accent, #1238f2)";
 const text = "var(--nova-cookies-text, #1f2328)";
