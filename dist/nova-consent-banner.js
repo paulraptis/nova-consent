@@ -2,7 +2,7 @@
 import { jsx as _jsx, jsxs as _jsxs, Fragment as _Fragment } from "react/jsx-runtime";
 import { useEffect, useMemo, useState } from "react";
 import { createNovaConsent, createNovaConsentForRegion, defaultNovaConsentCategories, getDefaultNovaConsentRegionPolicy, grantedNovaConsentCategories, NOVA_CONSENT_OPEN_PREFERENCES_EVENT, NOVA_CONSENT_READY_EVENT, NOVA_CONSENT_STORAGE_KEY, publishNovaConsent, readStoredNovaConsent, resolveNovaConsentRegion, writeStoredNovaConsent } from "./consent";
-export function NovaConsentBanner({ brandName = "Nova", cmpMode = "nova", countryCode, regionPolicy, privacyCopy, bannerCopy, preferencesCopy, aboutCopy, policyLinks = defaultPolicyLinks, cookieDeclarations = [], cookieDeclarationLastUpdated, storageKey = NOVA_CONSENT_STORAGE_KEY, showPreferencesButton = true, preferencesButtonLabel, settingsButtonLabel, showDetailsLabel, title, acceptAllLabel, rejectAllLabel, saveLabel, locale = "en", showCookieDeclarations = true, suppressInitialBanner = false, classNames = {} }) {
+export function NovaConsentBanner({ brandName = "Nova", cmpMode = "nova", countryCode, regionPolicy, nonRegulatedCategories, privacyCopy, bannerCopy, preferencesCopy, aboutCopy, policyLinks = defaultPolicyLinks, cookieDeclarations = [], cookieDeclarationLastUpdated, storageKey = NOVA_CONSENT_STORAGE_KEY, showPreferencesButton = true, preferencesButtonLabel, settingsButtonLabel, showDetailsLabel, title, acceptAllLabel, rejectAllLabel, saveLabel, locale = "en", showCookieDeclarations = true, suppressInitialBanner = false, classNames = {} }) {
     const resolvedRegionPolicy = regionPolicy ?? getDefaultNovaConsentRegionPolicy(cmpMode);
     const [consent, setConsent] = useState(null);
     const [draft, setDraft] = useState(grantedNovaConsentCategories);
@@ -21,7 +21,10 @@ export function NovaConsentBanner({ brandName = "Nova", cmpMode = "nova", countr
             });
         }
         else {
-            const initial = createNovaConsentForRegion(countryCode, { regionPolicy: resolvedRegionPolicy });
+            const initial = createNovaConsentForRegion(countryCode, {
+                regionPolicy: resolvedRegionPolicy,
+                nonRegulatedCategories
+            });
             publishNovaConsent(initial, NOVA_CONSENT_READY_EVENT);
             queueMicrotask(() => {
                 setRegion(initial.region);
@@ -55,7 +58,7 @@ export function NovaConsentBanner({ brandName = "Nova", cmpMode = "nova", countr
         }
         window.addEventListener(NOVA_CONSENT_OPEN_PREFERENCES_EVENT, openPreferences);
         return () => window.removeEventListener(NOVA_CONSENT_OPEN_PREFERENCES_EVENT, openPreferences);
-    }, [countryCode, resolvedRegionPolicy, storageKey, suppressInitialBanner]);
+    }, [countryCode, nonRegulatedCategories, resolvedRegionPolicy, storageKey, suppressInitialBanner]);
     function save(categories) {
         const next = createNovaConsent(categories, {
             basis: "user_choice",

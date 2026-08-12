@@ -10,7 +10,7 @@ import {
   type NovaCookiesManifest
 } from "./manifest";
 import { NovaConsentBanner, type NovaConsentBannerProps } from "./nova-consent-banner";
-import { PostHogConsentBridge } from "./posthog-consent-bridge";
+import { PostHogConsentBridge, type NovaPostHogConsentOptions } from "./posthog-consent-bridge";
 import { NovaTcfBridge, type NovaTcfCmpMode } from "./tcf-bridge";
 
 export type ConsentAndAnalyticsProps = NovaConsentBannerProps & {
@@ -18,6 +18,7 @@ export type ConsentAndAnalyticsProps = NovaConsentBannerProps & {
   posthogToken?: string;
   posthogHost?: string;
   capturePageview?: boolean;
+  posthogOptions?: NovaPostHogConsentOptions;
   googleConsentModeEnabled?: boolean;
   googleConsentModeOptions?: GoogleConsentModeOptions;
   manifest?: NovaCookiesManifest;
@@ -29,6 +30,7 @@ export function ConsentAndAnalytics({
   posthogToken,
   posthogHost,
   capturePageview,
+  posthogOptions,
   googleConsentModeEnabled = false,
   googleConsentModeOptions,
   manifest,
@@ -70,7 +72,12 @@ export function ConsentAndAnalytics({
       />
       <GoogleConsentModeBridge enabled={googleConsentModeEnabled} options={googleConsentModeOptions} />
       {tcfCmpMode ? <NovaTcfBridge cmpMode={tcfCmpMode} enabled={tcfBridgeEnabled ?? true} /> : null}
-      <PostHogConsentBridge token={posthogToken} host={posthogHost} capturePageview={capturePageview} />
+      <PostHogConsentBridge
+        token={posthogToken}
+        host={posthogHost}
+        capturePageview={capturePageview}
+        options={posthogOptions}
+      />
     </>
   );
 }

@@ -7,7 +7,7 @@ Nova Cookies is Nova's preferred in-house consent layer when a project only need
 ## Install
 
 ```bash
-npm install github:paulraptis/nova-consent#v0.4.0
+npm install github:paulraptis/nova-consent#v0.5.0
 ```
 
 ## CMP Modes
@@ -23,6 +23,15 @@ npm install github:paulraptis/nova-consent#v0.4.0
 - Non-regulated regions auto-grant analytics, marketing, and preferences, persist that regional default, show no cookie bar, and allow later withdrawal through the preferences button.
 - A stored explicit user choice always wins over regional defaults.
 - Host apps should pass a synchronous country code from the edge/server. On Vercel, use the `x-vercel-ip-country` request header.
+
+Use `regionPolicy="eea_uk"` when consent is required in the EU/EEA and United Kingdom but not Switzerland. `nonRegulatedCategories` can narrow the automatic regional default while the legacy all-granted default remains unchanged:
+
+```tsx
+<ConsentAndAnalytics
+  regionPolicy="eea_uk"
+  nonRegulatedCategories={{ analytics: true, marketing: false, preferences: false }}
+/>
+```
 
 ## Usage
 
@@ -137,6 +146,26 @@ export function MarketingPixel() {
 ```
 
 `PostHogConsentBridge` is included in `ConsentAndAnalytics` and initializes PostHog only after analytics consent is granted.
+
+Enable optional PostHog capabilities explicitly with the privacy-safe bridge options:
+
+```tsx
+<ConsentAndAnalytics
+  posthogOptions={{
+    autocapture: true,
+    capturePageleave: true,
+    captureExceptions: true,
+    capturePerformance: true,
+    sessionReplay: true,
+    maskAllText: true,
+    maskAllElementAttributes: true,
+    maskAllInputs: true,
+    blockSelector: "[data-private], canvas, video"
+  }}
+/>
+```
+
+The bridge respects DNT and Global Privacy Control. Console recording and cross-origin iframe recording remain disabled, and withdrawing analytics consent stops replay and capture.
 
 ## Contract
 

@@ -58,7 +58,9 @@ export function getDefaultNovaConsentRegionPolicy(cmpMode = "nova") {
     return cmpMode === "nova" ? "eea_only" : "eea_uk_ch";
 }
 export function isNovaConsentRegulatedCountryCode(countryCode, regionPolicy = "eea_uk_ch") {
-    return eeaCountryCodes.has(countryCode) || (regionPolicy === "eea_uk_ch" && ukChCountryCodes.has(countryCode));
+    return eeaCountryCodes.has(countryCode)
+        || ((regionPolicy === "eea_uk" || regionPolicy === "eea_uk_ch") && (countryCode === "GB" || countryCode === "UK"))
+        || (regionPolicy === "eea_uk_ch" && ukChCountryCodes.has(countryCode));
 }
 export function resolveNovaConsentRegion(countryCode, options = {}) {
     const normalized = normalizeNovaConsentCountryCode(countryCode);
@@ -111,7 +113,11 @@ export function createNovaConsent(categories, options = {}) {
 export function createNovaConsentForRegion(countryCode, options = {}) {
     const region = resolveNovaConsentRegion(countryCode, options);
     if (region.classification === "non_regulated") {
-        return createNovaConsent(grantedNovaConsentCategories, {
+        return createNovaConsent({
+            ...grantedNovaConsentCategories,
+            ...options.nonRegulatedCategories,
+            necessary: true
+        }, {
             basis: "regional_default",
             region
         });

@@ -87,6 +87,23 @@ describe("NovaConsentBanner", () => {
     expect(stored.categories).toEqual(grantedNovaConsentCategories);
   });
 
+  it("applies configured analytics-only defaults outside the EEA and UK", async () => {
+    await renderBanner({
+      countryCode: "CH",
+      regionPolicy: "eea_uk",
+      nonRegulatedCategories: { analytics: true, marketing: false, preferences: false }
+    });
+
+    expect(window.NovaConsent?.region.classification).toBe("non_regulated");
+    expect(window.NovaConsent?.categories).toEqual({
+      necessary: true,
+      analytics: true,
+      marketing: false,
+      preferences: false
+    });
+    expect(container.textContent).not.toContain("This website uses cookies");
+  });
+
   it("keeps a stored explicit choice instead of replacing it with a regional default", async () => {
     const stored = createNovaConsent(defaultNovaConsentCategories, {
       basis: "user_choice",

@@ -77,7 +77,11 @@ export {
   type NovaCookieDeclaration,
   type NovaCookieDeclarationCategory
 } from "./nova-consent-banner";
-export { PostHogConsentBridge, type PostHogConsentBridgeProps } from "./posthog-consent-bridge";
+export {
+  PostHogConsentBridge,
+  type NovaPostHogConsentOptions,
+  type PostHogConsentBridgeProps
+} from "./posthog-consent-bridge";
 export {
   NovaConsentGate,
   NovaConsentScript,

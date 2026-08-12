@@ -9,7 +9,7 @@ export type NovaConsentOptionalCategoryName = Exclude<NovaConsentCategoryName, "
 export type NovaConsentRegionClassification = "regulated" | "non_regulated" | "unknown";
 export type NovaConsentBasis = "user_choice" | "regional_default" | "default_deny";
 export type NovaConsentCmpMode = "nova" | "google_publisher_tcf" | "external_certified_tcf";
-export type NovaConsentRegionPolicy = "eea_only" | "eea_uk_ch";
+export type NovaConsentRegionPolicy = "eea_only" | "eea_uk" | "eea_uk_ch";
 export type NovaGoogleConsentContext = "advertiser_tags" | "publisher_ads";
 export type NovaGoogleSignalRequirement = "required" | "not_expected" | "certified_tcf_required" | "unknown_strict";
 export type NovaConsentRegion = {
@@ -18,6 +18,7 @@ export type NovaConsentRegion = {
 };
 export type NovaConsentRegionOptions = {
     regionPolicy?: NovaConsentRegionPolicy;
+    nonRegulatedCategories?: Partial<NovaConsentCategories>;
 };
 export type NovaGoogleSignalRegion = {
     countryCode?: string;

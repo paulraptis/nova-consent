@@ -73,6 +73,7 @@ export type NovaConsentBannerProps = {
   cmpMode?: NovaConsentCmpMode;
   countryCode?: string | null;
   regionPolicy?: NovaConsentRegionPolicy;
+  nonRegulatedCategories?: Partial<NovaConsentCategories>;
   privacyCopy?: string;
   bannerCopy?: string;
   preferencesCopy?: string;
@@ -103,6 +104,7 @@ export function NovaConsentBanner({
   cmpMode = "nova",
   countryCode,
   regionPolicy,
+  nonRegulatedCategories,
   privacyCopy,
   bannerCopy,
   preferencesCopy,
@@ -143,7 +145,10 @@ export function NovaConsentBanner({
         setRegion(stored.region);
       });
     } else {
-      const initial = createNovaConsentForRegion(countryCode, { regionPolicy: resolvedRegionPolicy });
+      const initial = createNovaConsentForRegion(countryCode, {
+        regionPolicy: resolvedRegionPolicy,
+        nonRegulatedCategories
+      });
       publishNovaConsent(initial, NOVA_CONSENT_READY_EVENT);
       queueMicrotask(() => {
         setRegion(initial.region);
@@ -176,7 +181,7 @@ export function NovaConsentBanner({
 
     window.addEventListener(NOVA_CONSENT_OPEN_PREFERENCES_EVENT, openPreferences);
     return () => window.removeEventListener(NOVA_CONSENT_OPEN_PREFERENCES_EVENT, openPreferences);
-  }, [countryCode, resolvedRegionPolicy, storageKey, suppressInitialBanner]);
+  }, [countryCode, nonRegulatedCategories, resolvedRegionPolicy, storageKey, suppressInitialBanner]);
 
   function save(categories: NovaConsentCategories) {
     const next = createNovaConsent(categories, {

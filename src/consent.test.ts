@@ -25,6 +25,17 @@ beforeEach(() => {
 });
 
 describe("consent model", () => {
+  it("classifies every EU, EEA, and UK country as regulated under eea_uk", () => {
+    const regulated = [
+      "AT", "BE", "BG", "HR", "CY", "CZ", "DK", "EE", "FI", "FR", "DE", "GR", "HU", "IE",
+      "IT", "LV", "LT", "LU", "MT", "NL", "PL", "PT", "RO", "SK", "SI", "ES", "SE", "IS",
+      "LI", "NO", "GB", "UK", "EU"
+    ];
+    for (const countryCode of regulated) {
+      expect(resolveNovaConsentRegion(countryCode, { regionPolicy: "eea_uk" }).classification, countryCode).toBe("regulated");
+    }
+  });
+
   it("classifies EU/EEA/UK/CH as regulated", () => {
     expect(resolveNovaConsentRegion("PL").classification).toBe("regulated");
     expect(resolveNovaConsentRegion("NO").classification).toBe("regulated");
@@ -42,6 +53,13 @@ describe("consent model", () => {
       classification: "non_regulated"
     });
     expect(resolveNovaConsentRegion("DE", { regionPolicy: "eea_only" }).classification).toBe("regulated");
+  });
+
+  it("supports an exact EEA and UK policy without regulating Switzerland", () => {
+    expect(resolveNovaConsentRegion("GB", { regionPolicy: "eea_uk" }).classification).toBe("regulated");
+    expect(resolveNovaConsentRegion("UK", { regionPolicy: "eea_uk" }).classification).toBe("regulated");
+    expect(resolveNovaConsentRegion("CH", { regionPolicy: "eea_uk" }).classification).toBe("non_regulated");
+    expect(resolveNovaConsentRegion("NO", { regionPolicy: "eea_uk" }).classification).toBe("regulated");
   });
 
   it("classifies non-regulated countries and unknown values", () => {
@@ -92,6 +110,22 @@ describe("consent model", () => {
         classification: "non_regulated"
       }
     });
+  });
+
+  it("allows analytics-only regional defaults without changing legacy defaults", () => {
+    expect(createNovaConsentForRegion("CH", {
+      regionPolicy: "eea_uk",
+      nonRegulatedCategories: { analytics: true, marketing: false, preferences: false }
+    })).toMatchObject({
+      basis: "regional_default",
+      categories: {
+        necessary: true,
+        analytics: true,
+        marketing: false,
+        preferences: false
+      }
+    });
+    expect(createNovaConsentForRegion("US").categories).toEqual(grantedNovaConsentCategories);
   });
 
   it("separates advertiser verified-signal and publisher certified-TCF requirements", () => {
