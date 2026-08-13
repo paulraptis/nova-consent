@@ -228,6 +228,38 @@ describe("NovaConsentBanner", () => {
     expect(container.querySelector('[aria-label="Ustawienia plików cookies"]')).not.toBeNull();
     expect(container.querySelector('[aria-label="Analityczne cookies"]')).not.toBeNull();
   });
+
+  it("supports a compact settings presentation with collapsed categories and no inline badges", async () => {
+    const declarations: NovaCookieDeclaration[] = [{
+      category: "necessary",
+      name: "nova_consent",
+      vendor: "Nova Group",
+      purpose: "Store privacy choices.",
+      duration: "1 year"
+    }];
+
+    await renderBanner({
+      countryCode: "PL",
+      showDetailsButton: false,
+      showCategoryCounts: false,
+      showInlineDeclarations: false,
+      initiallyExpandedCategories: [],
+      cookieDeclarations: declarations
+    });
+
+    expect(container.textContent).not.toContain("Show details");
+    clickButton("Cookie settings");
+
+    const necessary = container.querySelector('button[aria-controls="nova-cookie-category-necessary"]');
+    expect(necessary?.getAttribute("aria-expanded")).toBe("false");
+    expect(container.textContent).not.toContain("Necessary cookies help make a website usable");
+    expect(container.textContent).not.toContain("Nova Group: nova_consent");
+
+    act(() => (necessary as HTMLButtonElement).click());
+    expect(necessary?.getAttribute("aria-expanded")).toBe("true");
+    expect(container.textContent).toContain("Necessary cookies help make a website usable");
+    expect(container.textContent).not.toContain("Nova Group: nova_consent");
+  });
 });
 
 async function renderBanner(props: ComponentProps<typeof NovaConsentBanner> = {}) {

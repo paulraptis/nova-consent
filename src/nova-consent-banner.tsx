@@ -83,6 +83,10 @@ export type NovaConsentBannerProps = {
   cookieDeclarationLastUpdated?: string;
   storageKey?: string;
   showPreferencesButton?: boolean;
+  showDetailsButton?: boolean;
+  showCategoryCounts?: boolean;
+  showInlineDeclarations?: boolean;
+  initiallyExpandedCategories?: NovaCookieDeclarationCategory[];
   preferencesButtonLabel?: string;
   settingsButtonLabel?: string;
   showDetailsLabel?: string;
@@ -114,6 +118,10 @@ export function NovaConsentBanner({
   cookieDeclarationLastUpdated,
   storageKey = NOVA_CONSENT_STORAGE_KEY,
   showPreferencesButton = true,
+  showDetailsButton = true,
+  showCategoryCounts = true,
+  showInlineDeclarations = true,
+  initiallyExpandedCategories = ["necessary", "preferences", "analytics", "marketing", "unclassified"],
   preferencesButtonLabel,
   settingsButtonLabel,
   showDetailsLabel,
@@ -241,10 +249,12 @@ export function NovaConsentBanner({
                   {resolvedSettingsButtonLabel}
                 </button>{copy.managePreferencesSuffix}
               </p>
-              <button type="button" onClick={() => openSettings("details")} className={classNames.detailsButton} style={classNames.detailsButton ? undefined : styles.detailsButton}>
-                {resolvedShowDetailsLabel}
-                <span style={styles.detailsArrow}>›</span>
-              </button>
+              {showDetailsButton ? (
+                <button type="button" onClick={() => openSettings("details")} className={classNames.detailsButton} style={classNames.detailsButton ? undefined : styles.detailsButton}>
+                  {resolvedShowDetailsLabel}
+                  <span style={styles.detailsArrow}>›</span>
+                </button>
+              ) : null}
             </div>
             <div className={classNames.bannerActions} style={classNames.bannerActions ? undefined : styles.bannerActions}>
               <button type="button" onClick={() => save(grantedNovaConsentCategories)} className={classNames.primaryButton} style={classNames.primaryButton ? undefined : styles.primaryButton}>
@@ -285,6 +295,9 @@ export function NovaConsentBanner({
                   classNames={classNames}
                   copy={copy}
                   showCookieDeclarations={showCookieDeclarations}
+                  showCategoryCounts={showCategoryCounts}
+                  showInlineDeclarations={showInlineDeclarations}
+                  initiallyExpandedCategories={initiallyExpandedCategories}
                   onDraftChange={setDraft}
                 />
                 {showCookieDeclarations ? (
@@ -356,6 +369,9 @@ function CategoryRows({
   classNames,
   copy,
   showCookieDeclarations,
+  showCategoryCounts,
+  showInlineDeclarations,
+  initiallyExpandedCategories,
   onDraftChange
 }: {
   declarations: NovaCookieDeclaration[];
@@ -364,24 +380,48 @@ function CategoryRows({
   classNames: NovaConsentClassNames;
   copy: NovaConsentLocalizedCopy;
   showCookieDeclarations: boolean;
+  showCategoryCounts: boolean;
+  showInlineDeclarations: boolean;
+  initiallyExpandedCategories: NovaCookieDeclarationCategory[];
   onDraftChange: (draft: NovaConsentCategories) => void;
 }) {
+  const [expandedCategories, setExpandedCategories] = useState<Set<NovaCookieDeclarationCategory>>(
+    () => new Set(initiallyExpandedCategories)
+  );
+
+  function toggleCategory(category: NovaCookieDeclarationCategory) {
+    setExpandedCategories((current) => {
+      const next = new Set(current);
+      if (next.has(category)) next.delete(category);
+      else next.add(category);
+      return next;
+    });
+  }
+
   return (
     <div className={classNames.categoryList} style={classNames.categoryList ? undefined : styles.categoryList}>
       {copy.categories.map((definition) => {
         const categoryDeclarations = declarations.filter((declaration) => declaration.category === definition.id);
         const checked = definition.id === "necessary" ? true : draft[definition.id];
+        const expanded = expandedCategories.has(definition.id);
 
         return (
           <div key={definition.id} className={classNames.categoryRow} style={classNames.categoryRow ? undefined : styles.categoryRow}>
             <div style={styles.rowTop}>
-              <div className={classNames.categoryText} style={classNames.categoryText ? undefined : styles.categoryText}>
-                <span style={styles.chevron}>⌄</span>
+              <button
+                type="button"
+                aria-expanded={expanded}
+                aria-controls={`nova-cookie-category-${definition.id}`}
+                onClick={() => toggleCategory(definition.id)}
+                className={classNames.categoryText}
+                style={classNames.categoryText ? undefined : styles.categoryText}
+              >
+                <span aria-hidden="true" style={{ ...styles.chevron, transform: expanded ? "rotate(90deg)" : "rotate(0deg)" }}>›</span>
                 <h3 style={styles.categoryTitle}>
                   {definition.label}
-                  {showCookieDeclarations ? <span className={classNames.categoryBadge} style={classNames.categoryBadge ? undefined : styles.categoryBadge}>{declarationCounts[definition.id] ?? 0}</span> : null}
+                  {showCookieDeclarations && showCategoryCounts ? <span className={classNames.categoryBadge} style={classNames.categoryBadge ? undefined : styles.categoryBadge}>{declarationCounts[definition.id] ?? 0}</span> : null}
                 </h3>
-              </div>
+              </button>
               <Switch
                 checked={checked}
                 disabled={definition.id === "necessary"}
@@ -396,14 +436,18 @@ function CategoryRows({
                 }}
               />
             </div>
-            <p style={styles.categoryCopy}>{definition.copy}</p>
-            {showCookieDeclarations && categoryDeclarations.length > 0 ? (
-              <div style={styles.inlineDeclarations}>
-                {categoryDeclarations.map((declaration) => (
-                  <span key={`${declaration.vendor}:${declaration.name}`} style={styles.inlineDeclaration}>
-                    {declaration.vendor}: {declaration.name}
-                  </span>
-                ))}
+            {expanded ? (
+              <div id={`nova-cookie-category-${definition.id}`}>
+                <p style={styles.categoryCopy}>{definition.copy}</p>
+                {showCookieDeclarations && showInlineDeclarations && categoryDeclarations.length > 0 ? (
+                  <div style={styles.inlineDeclarations}>
+                    {categoryDeclarations.map((declaration) => (
+                      <span key={`${declaration.vendor}:${declaration.name}`} style={styles.inlineDeclaration}>
+                        {declaration.vendor}: {declaration.name}
+                      </span>
+                    ))}
+                  </div>
+                ) : null}
               </div>
             ) : null}
           </div>
@@ -838,12 +882,25 @@ const styles = {
     display: "flex",
     alignItems: "center",
     minWidth: 0,
-    gap: 16
+    gap: 16,
+    border: 0,
+    background: "transparent",
+    color: text,
+    padding: 0,
+    font: "inherit",
+    textAlign: "left",
+    cursor: "pointer"
   },
   chevron: {
+    display: "inline-flex",
+    width: 24,
+    flex: "0 0 24px",
+    alignItems: "center",
+    justifyContent: "center",
     color: text,
     fontSize: 24,
-    lineHeight: 1
+    lineHeight: 1,
+    transition: "transform 160ms ease"
   },
   categoryTitle: {
     display: "flex",
